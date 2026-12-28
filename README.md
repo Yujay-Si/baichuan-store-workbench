@@ -28,8 +28,8 @@
 
 ### 安装桌面版
 
-1. 在 [v0.1.0 Release](https://github.com/Yujay-Si/baichuan-store-workbench/releases/tag/v0.1.0) 下载 `Baichuan-Store-Workbench-0.1.0-win-x64-Setup.exe`。
-2. 运行安装向导。适用于 Windows 10 1809 及以上 x64 环境，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\BaichuanStoreWorkbench`，提供开始菜单快捷方式和可选桌面快捷方式。
+1. 在 [v0.1.0 Release](https://github.com/Yujay-Si/baichuan-store-workbench/releases/tag/v0.1.0) 按 CPU 架构下载安装包：x64 选择文件名含 `win-x64` 的 Setup.exe，ARM64 选择含 `win-arm64` 的 Setup.exe。
+2. 运行安装向导。x64 包要求 Windows 10 1809 及以上，ARM64 包要求 Windows 11 及以上，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\BaichuanStoreWorkbench`，提供开始菜单快捷方式和可选桌面快捷方式。
 3. 安装包包含 .NET 8 运行时，无需单独安装 .NET。需要 Microsoft Edge WebView2 Runtime，缺失时由安装程序调用微软官方引导程序联网补齐，失败时会提示重试。
 4. 从开始菜单打开「百川汇」，按下方步骤添加店铺并由本人完成平台登录。访问商家后台需要联网。
 
@@ -37,17 +37,21 @@
 
 ### 从源码构建安装包
 
-需要 Windows x64、.NET 8 SDK、Inno Setup 6 和网络连接。构建工具只在开发机使用，不是用户运行应用的额外依赖。项目目标框架为 `net8.0-windows10.0.17763.0`。
+需要 Windows、.NET SDK 8.0.428、Inno Setup 6.7.4 和网络连接。构建工具只在开发机使用，不是用户运行应用的额外依赖。项目目标框架为 `net8.0-windows10.0.17763.0`。
 
 在项目根目录运行：
 
 ```powershell
-./scripts/build-release.ps1
+./scripts/build-release.ps1 -Runtime win-x64
+# ARM64 候选包必须在 ARM64 Windows 上验证后才能发布
+./scripts/build-release.ps1 -Runtime win-arm64
 ```
 
-如果 SDK 或编译器不在默认位置，可传入 `-DotnetPath` 和 `-InnoCompilerPath`。脚本会发布自包含应用、校验微软 WebView2 引导程序的数字签名、生成安装包与校验文件，输出至 `artifacts/releases/v0.1.0/`；其中 `app/百川汇.exe` 也可以在保留完整 app 目录时直接运行。
+如果 SDK 或编译器不在默认位置，可传入 `-DotnetPath` 和 `-InnoCompilerPath`。脚本会发布自包含应用、校验微软 WebView2 引导程序的数字签名、生成安装包与校验文件，输出至 `artifacts/releases/v0.1.0/<runtime>/`；其中 `app/百川汇.exe` 也可以在保留完整 app 目录时直接运行。
 
 `artifacts/`、`work/` 和构建缓存已被 Git 忽略，不随源码提交。源码不需要配置数据库、模型 API 或代理服务。打包脚本见 [build-release.ps1](scripts/build-release.ps1)，安装规则见 [安装脚本](installer/baichuan-store-workbench.iss)。
+
+已配置 Windows x64 与 Windows ARM64 原生 GitHub Actions 构建和安装验证。当前 WPF/WebView2 应用不支持 macOS 或 Linux，不提供 DMG、AppImage 或 DEB。系统边界、原生验证方式和迁移所需改造见 [平台支持说明](docs/platform-support.md)。
 
 ## 使用
 

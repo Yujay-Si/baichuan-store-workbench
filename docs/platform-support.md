@@ -7,7 +7,7 @@
 | 系统／架构 | 构建条件 | 当前验证和发布口径 |
 | --- | --- | --- |
 | Windows x64 | 原项目默认目标；自包含 .NET 8 与 WPF | 已发布，已有安装、启动和隔离功能验证 |
-| Windows ARM64 | 显式 `win-arm64` RID 与 `PlatformTarget=ARM64`，配套 ARM64 .NET 和 WebView2 Loader | 已配置原生 Windows 11 ARM64 构建与验证；必须等待运行器通过后才可发布 |
+| Windows ARM64 | 显式 `win-arm64` RID 与 `PlatformTarget=ARM64`，配套 ARM64 .NET 和 WebView2 Loader | Windows 11 ARM64 原生 CI 已通过构建、安装、启动、8 组功能和卸载验证，正式提供安装包 |
 | Windows x86 | 当前项目和发布脚本未配置或验证 | 不发布 |
 | macOS Intel／Apple Silicon | 当前 WPF 和 WebView2 WPF 控件不可运行 | 不支持，不生成 DMG |
 | Linux x64／ARM64 | 当前 WPF 和 WebView2 WPF 控件不可运行 | 不支持，不生成 AppImage 或 DEB |
@@ -38,3 +38,5 @@ GitHub Actions 工作流：[windows-release.yml](../.github/workflows/windows-re
 这属于技术迁移项目，当前发布不包含以上平台。
 
 技术依据：[微软 WPF 概述](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/)、[GitHub 原生 ARM64 运行器](https://github.blog/changelog/2025-08-07-arm64-hosted-runners-for-public-repositories-are-now-generally-available/)、[Inno Setup 架构检查](https://jrsoftware.org/inno-setup/documentation/topic_setup_architecturesallowed.htm)。
+
+最终原生 CI：[运行 52347128245](https://github.com/Yujay-Si/baichuan-store-workbench/actions/runs/52347128245)。Windows x64（build 26100）和 Windows ARM64（build 26200）均通过；安装包和逐包校验值见 [v0.1.0 发布说明](releases/v0.1.0.md)。
