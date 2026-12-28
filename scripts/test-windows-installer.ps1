@@ -42,6 +42,35 @@ function Get-MetadataFingerprint {
     }
     return $state
 }
+function Read-ShortcutTarget([string]$Path) {
+    # Read the actual Shell Link through IPersistFile/IShellLinkW instead of WSH's late-bound adapter.
+    if (-not ('Baichuan.Release.ShortcutInspector' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Text;
+namespace Baichuan.Release {
+    public static class ShortcutInspector {
+        [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IShellLinkW {
+            void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int count, IntPtr findData, uint flags);
+        }
+        public static string Read(string path) {
+            object link = Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("00021401-0000-0000-C000-000000000046")));
+            try {
+                ((IPersistFile)link).Load(path, 0);
+                var target = new StringBuilder(32768);
+                ((IShellLinkW)link).GetPath(target, target.Capacity, IntPtr.Zero, 4);
+                return target.ToString();
+            } finally { Marshal.FinalReleaseComObject(link); }
+        }
+    }
+}
+'@
+    }
+    return [Baichuan.Release.ShortcutInspector]::Read($Path)
+}
 try {
     if ($report.os_architecture -ne $expectedArchitecture) { throw 'Native target OS architecture is required; emulation is not validation.' }
     $report.native_architecture = $true
@@ -68,9 +97,9 @@ try {
             if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath (Join-Path $installRoot $relative)).Hash) { throw 'Installed payload hash mismatch.' }
         }
     }
-    $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcutPath)
-    if ($shortcut.TargetPath -ne $appExe) {
-        throw "Start Menu shortcut mismatch: exists=$(Test-Path -LiteralPath $shortcutPath); actual=$($shortcut.TargetPath); expected=$appExe"
+    $shortcutTarget = Read-ShortcutTarget $shortcutPath
+    if ($shortcutTarget -ne $appExe) {
+        throw "Start Menu shortcut mismatch: exists=$(Test-Path -LiteralPath $shortcutPath); actual=$shortcutTarget; expected=$appExe"
     }
     $report.install = 'passed'
     $report.installed_version = (Get-Item -LiteralPath $appExe).VersionInfo.ProductVersion
