@@ -1,0 +1,100 @@
+name: Windows installers and native validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      product_ref:
+        description: Application source tag or commit to build
+        required: true
+        default: v0.1.0
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Native ${{ matrix.runtime }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runtime: win-x64
+            runner: windows-latest
+          - runtime: win-arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      TARGET_RUNTIME: ${{ matrix.runtime }}
+      CI_OUTPUT: artifacts/ci/${{ matrix.runtime }}
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out build definitions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out immutable application source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.product_ref || github.sha }}
+          path: work/product
+          persist-credentials: false
+      - name: Set up native .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.428
+      - name: Prepare signed official installer compiler
+        run: ./scripts/prepare-windows-build-tools.ps1
+      - name: Build self-contained native installer
+        run: |
+          ./scripts/build-release.ps1 -Runtime $env:TARGET_RUNTIME `
+            -SourceRoot (Join-Path $env:GITHUB_WORKSPACE 'work/product') `
+            -OutputDirectory (Join-Path $env:GITHUB_WORKSPACE $env:CI_OUTPUT) `
+            -DotnetPath (Get-Command dotnet).Source
+      - name: Install, start, exercise and uninstall on native OS
+        run: |
+          $output = Join-Path $env:GITHUB_WORKSPACE $env:CI_OUTPUT
+          $source = Join-Path $env:GITHUB_WORKSPACE 'work/product'
+          $version = ([xml](Get-Content -LiteralPath (Join-Path $source 'src/StoreWorkbench/StoreWorkbench.csproj') -Raw)).Project.PropertyGroup.Version
+          ./scripts/test-windows-installer.ps1 -Runtime $env:TARGET_RUNTIME `
+            -InstallerPath (Join-Path $output "Baichuan-Store-Workbench-$version-$env:TARGET_RUNTIME-Setup.exe") `
+            -SourceRoot $source -PayloadDirectory (Join-Path $output 'app') `
+            -ChecksDirectory (Join-Path $env:GITHUB_WORKSPACE "work/checks-$env:TARGET_RUNTIME") `
+            -ReportPath (Join-Path $output 'verification.json')
+      - name: Revalidate the unchanged published v0.1.0 x64 installer
+        if: matrix.runtime == 'win-x64' && inputs.product_ref == 'v0.1.0'
+        run: |
+          $output = Join-Path $env:GITHUB_WORKSPACE $env:CI_OUTPUT
+          $existing = Join-Path $output 'existing-x64-Setup.exe'
+          Invoke-WebRequest -Uri 'https://github.com/Yujay-Si/baichuan-store-workbench/releases/download/v0.1.0/Baichuan-Store-Workbench-0.1.0-win-x64-Setup.exe' -OutFile $existing -TimeoutSec 180
+          if ((Get-FileHash -LiteralPath $existing -Algorithm SHA256).Hash.ToLowerInvariant() -ne '2b58a0bc9128b098a4ad4b619f81cc5bf0bc74f92d9311206b8ac2d3fb62c949') { throw 'Existing release artifact digest changed.' }
+          ./scripts/test-windows-installer.ps1 -Runtime win-x64 -InstallerPath $existing `
+            -SourceRoot (Join-Path $env:GITHUB_WORKSPACE 'work/product') `
+            -ChecksDirectory (Join-Path $env:GITHUB_WORKSPACE 'work/checks-existing-x64') `
+            -ReportPath (Join-Path $output 'existing-x64-verification.json')
+      - name: Upload only validated packages and structured evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-installer-${{ matrix.runtime }}
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            ${{ env.CI_OUTPUT }}/Baichuan-*.exe
+            ${{ env.CI_OUTPUT }}/*.sha256
+            ${{ env.CI_OUTPUT }}/SHA256SUMS.txt
+            ${{ env.CI_OUTPUT }}/build-result.json
+            ${{ env.CI_OUTPUT }}/*verification.json
+      - name: Preserve failure evidence without shipping an unverified package
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: failed-verification-${{ matrix.runtime }}
+          retention-days: 7
+          if-no-files-found: ignore
+          path: ${{ env.CI_OUTPUT }}/*verification.json

@@ -10,6 +10,21 @@
 #ifndef WebViewBootstrapper
   #error WebViewBootstrapper must be supplied by scripts/build-release.ps1
 #endif
+#ifndef Runtime
+  #define Runtime "win-x64"
+#endif
+#ifndef SourceRoot
+  #define SourceRoot ".."
+#endif
+#if Runtime == "win-arm64"
+  #define AllowedArchitecture "arm64"
+  #define MinimumWindows "10.0.22000"
+#elif Runtime == "win-x64"
+  #define AllowedArchitecture "x64compatible"
+  #define MinimumWindows "10.0.17763"
+#else
+  #error Only native Windows x64 and Windows ARM64 packages are supported
+#endif
 
 [Setup]
 AppId={{9B1CA8E5-0D58-48A1-A129-6AA866167C74}
@@ -22,14 +37,14 @@ DefaultDirName={localappdata}\Programs\BaichuanStoreWorkbench
 DefaultGroupName=百川汇
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
-MinVersion=10.0.17763
+ArchitecturesAllowed={#AllowedArchitecture}
+ArchitecturesInstallIn64BitMode={#AllowedArchitecture}
+MinVersion={#MinimumWindows}
 OutputDir={#ReleaseDir}
-OutputBaseFilename=Baichuan-Store-Workbench-{#AppVersion}-win-x64-Setup
-SetupIconFile=..\src\StoreWorkbench\Assets\Brand\StoreWorkbench.ico
+OutputBaseFilename=Baichuan-Store-Workbench-{#AppVersion}-{#Runtime}-Setup
+SetupIconFile={#SourceRoot}\src\StoreWorkbench\Assets\Brand\StoreWorkbench.ico
 UninstallDisplayIcon={app}\百川汇.exe
-LicenseFile=..\LICENSE
+LicenseFile={#SourceRoot}\LICENSE
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
