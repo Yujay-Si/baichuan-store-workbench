@@ -1,6 +1,6 @@
 # 百川汇
 
-百川汇是基于 WPF 和 Microsoft Edge WebView2 的 Windows 多平台、多店铺桌面工作台。当前项目版本为 **0.1.19**。
+百川汇是基于 WPF 和 Microsoft Edge WebView2 的 Windows 多平台、多店铺桌面工作台。当前公开版本为 **0.1.0**；此前 0.1.19 等编号为内部开发记录。
 
 ## 项目解决什么问题
 
@@ -26,30 +26,28 @@
 
 ## 安装方法
 
-### 运行已有发布目录
+### 安装桌面版
 
-1. 准备 Windows x64 环境。项目目标框架为 `net8.0-windows10.0.17763.0`。
-2. 安装 **.NET 8 Desktop Runtime（x64，桌面运行时）**和 **Microsoft Edge WebView2 Runtime**。仅有普通 .NET Runtime 不足以运行 WPF 界面；已安装对应组件时无需重复安装。
-3. 如果当前副本包含 `artifacts/百川汇-0.1.19/`，保留该发布目录的全部文件，运行其中的 `百川汇.exe`。发布目录没有打包独立的 .NET 运行时，不能只复制 EXE 使用。
+1. 在 [v0.1.0 Release](https://github.com/Yujay-Si/baichuan-store-workbench/releases/tag/v0.1.0) 下载 `Baichuan-Store-Workbench-0.1.0-win-x64-Setup.exe`。
+2. 运行安装向导。适用于 Windows 10 1809 及以上 x64 环境，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\BaichuanStoreWorkbench`，提供开始菜单快捷方式和可选桌面快捷方式。
+3. 安装包包含 .NET 8 运行时，无需单独安装 .NET。需要 Microsoft Edge WebView2 Runtime，缺失时由安装程序调用微软官方引导程序联网补齐，失败时会提示重试。
+4. 从开始菜单打开「百川汇」，按下方步骤添加店铺并由本人完成平台登录。访问商家后台需要联网。
 
-在项目根目录执行：
+可以在 Windows「已安装的应用」中卸载。卸载保留 `%LOCALAPPDATA%\StoreWorkbench` 中的店铺资料，也不会卸载共享 WebView2 Runtime。安装程序尚未配置代码签名，Windows 可能提示未知发布者；Release 同时提供 `SHA256SUMS.txt` 校验文件。
 
-```powershell
-& './artifacts/百川汇-0.1.19/百川汇.exe'
-```
+### 从源码构建安装包
 
-`artifacts/` 被 `.gitignore` 忽略，源码副本可能不包含发布目录；此时按下面的方法构建。项目当前以发布文件夹运行，没有单独的安装向导。打开各平台后台需要联网。
+需要 Windows x64、.NET 8 SDK、Inno Setup 6 和网络连接。构建工具只在开发机使用，不是用户运行应用的额外依赖。项目目标框架为 `net8.0-windows10.0.17763.0`。
 
-### 从源码构建
-
-在 Windows x64 上安装 **.NET 8 SDK** 和 WebView2 Runtime，在项目根目录执行：
+在项目根目录运行：
 
 ```powershell
-dotnet publish src/StoreWorkbench/StoreWorkbench.csproj -c Release -o artifacts/百川汇-0.1.19 --source https://api.nuget.org/v3/index.json
-& './artifacts/百川汇-0.1.19/百川汇.exe'
+./scripts/build-release.ps1
 ```
 
-首次构建需要联网从 NuGet 还原依赖。发布结果位于 `artifacts/百川汇-0.1.19/`，主程序为 `百川汇.exe`，同时包含依赖 DLL 和运行配置等文件。无需配置数据库、模型 API 或代理服务。
+如果 SDK 或编译器不在默认位置，可传入 `-DotnetPath` 和 `-InnoCompilerPath`。脚本会发布自包含应用、校验微软 WebView2 引导程序的数字签名、生成安装包与校验文件，输出至 `artifacts/releases/v0.1.0/`；其中 `app/百川汇.exe` 也可以在保留完整 app 目录时直接运行。
+
+`artifacts/`、`work/` 和构建缓存已被 Git 忽略，不随源码提交。源码不需要配置数据库、模型 API 或代理服务。打包脚本见 [build-release.ps1](scripts/build-release.ps1)，安装规则见 [安装脚本](installer/baichuan-store-workbench.iss)。
 
 ## 使用
 
@@ -157,4 +155,4 @@ EXE 中文命名、弹窗样式及数据兼容检查见 [0.1.14 弹窗样式与E
 
 项目代码使用 [MIT License](LICENSE)。平台名称、Logo 及第三方资源的权利归原权利人，本项目的 MIT 声明不授予这些素材的第三方权利。平台图片来源记录见 [sources.json](src/StoreWorkbench/Assets/Platforms/sources.json)，公开分发前仍需核对适用的使用许可。
 
-`docs/` 中保留历史版本说明和验收结论；文中 `work/` 路径对应的原始截图、浏览器资料和运行记录已在项目之外归档，不随源码公开。当前仅保留 0.1.19 发布目录，其他旧版本发布文件和构建缓存也已移出项目。
+`docs/` 中保留历史版本说明和验收结论；文中 `work/` 路径对应的原始截图、浏览器资料和运行记录已在项目之外归档，不随源码公开。公开安装版的发布说明见 [v0.1.0](docs/releases/v0.1.0.md)；此前内部版本的验证结论不等于所有平台在本版均完成真实账号验收。
