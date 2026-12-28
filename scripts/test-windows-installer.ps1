@@ -69,7 +69,9 @@ try {
         }
     }
     $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcutPath)
-    if ($shortcut.TargetPath -ne $appExe) { throw 'Start Menu shortcut mismatch.' }
+    if ($shortcut.TargetPath -ne $appExe) {
+        throw "Start Menu shortcut mismatch: exists=$(Test-Path -LiteralPath $shortcutPath); actual=$($shortcut.TargetPath); expected=$appExe"
+    }
     $report.install = 'passed'
     $report.installed_version = (Get-Item -LiteralPath $appExe).VersionInfo.ProductVersion
     $app = Start-Process -FilePath $appExe -PassThru

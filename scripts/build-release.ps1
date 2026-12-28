@@ -55,7 +55,30 @@ if (Get-ChildItem -LiteralPath $releasePayload -Filter '*.pdb' -Recurse) {
     throw 'Debug symbols found in release payload. Use a fresh output directory.'
 }
 Copy-Item -LiteralPath (Join-Path $SourceRoot 'LICENSE') -Destination $releasePayload
-Copy-Item -LiteralPath (Join-Path $releaseRoot "docs/releases/v$releaseVersion.md") -Destination (Join-Path $releasePayload 'RELEASE-NOTES.md')
+$sourceNotes = Get-Content -LiteralPath (Join-Path $releaseRoot "docs/releases/v$releaseVersion.md") -Raw -Encoding UTF8
+$features = [regex]::Match($sourceNotes, '(?ms)^## 当前功能\r?\n(.*?)(?=^## )').Groups[1].Value.Trim()
+$limits = [regex]::Match($sourceNotes, '(?ms)^## 已知边界\r?\n(.*)').Groups[1].Value.Trim()
+if (-not $features -or -not $limits) { throw 'Release notes must include current features and known limits.' }
+$targetWindows = if ($Runtime -eq 'win-arm64') { 'Windows 11 ARM64（build 22000 及以上）' } else { 'Windows 10 1809 及以上 x64（build 17763 及以上）' }
+@"
+# 百川汇 v$releaseVersion · $Runtime 安装版
+
+## 当前功能
+
+$features
+
+## 本安装包的系统与依赖要求
+
+- 目标系统：$targetWindows。
+- 包含匹配架构的 .NET 8/WPF 运行时，无需单独安装 .NET。
+- 需要 Microsoft Edge WebView2 Runtime；缺失时由微软引导程序联网安装。
+- 安装到当前 Windows 用户目录；卸载保留本地店铺资料。
+- 其他架构和操作系统不能直接使用本安装包。
+
+## 已知边界
+
+$limits
+"@ | Set-Content -LiteralPath (Join-Path $releasePayload 'RELEASE-NOTES.md') -Encoding UTF8
 
 & $InnoCompilerPath "/DAppVersion=$releaseVersion" "/DRuntime=$Runtime" "/DSourceRoot=$SourceRoot" "/DPublishDir=$releasePayload" `
     "/DReleaseDir=$releaseOutput" "/DWebViewBootstrapper=$webViewInstaller" `
