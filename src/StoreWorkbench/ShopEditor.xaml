@@ -1,0 +1,107 @@
+<Window x:Class="StoreWorkbench.ShopEditor"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+ Icon="Assets/Brand/StoreWorkbench.ico"
+ Width="960" Height="610" MinWidth="760" MinHeight="520"
+ WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+ WindowStyle="None" ResizeMode="CanResize" AllowsTransparency="True"
+ FontFamily="Microsoft YaHei UI" FontSize="13" Foreground="#29243E" Background="Transparent">
+ <shell:WindowChrome.WindowChrome><shell:WindowChrome CaptionHeight="86" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="14" UseAeroCaptionButtons="False" /></shell:WindowChrome.WindowChrome>
+ <Window.Resources>
+<ResourceDictionary>
+<ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Themes/Controls.xaml" /></ResourceDictionary.MergedDictionaries>
+  <Style TargetType="Button">
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="20,11"/>
+   <Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="#DDD7EF"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Surface" CornerRadius="8" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.8"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#7664DC"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="ListBoxItem">
+   <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Margin" Value="0,0,9,8"/>
+   <Setter Property="Height" Value="115"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+    <Border x:Name="Card" Background="White" BorderBrush="#E8E2F4" BorderThickness="1" CornerRadius="10" Padding="8">
+     <ContentPresenter/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Card" Property="Background" Value="#F1EDFF"/></Trigger>
+     <Trigger Property="IsSelected" Value="True">
+      <Setter TargetName="Card" Property="BorderBrush" Value="#7765DD"/><Setter TargetName="Card" Property="Background" Value="#E9E2FF"/>
+     </Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Card" Property="BorderThickness" Value="2"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </ResourceDictionary>
+</Window.Resources>
+ <Border Margin="6" Background="#FAF9FE" BorderBrush="#DAD3EC" BorderThickness="1" CornerRadius="14">
+ <DockPanel>
+  <Border DockPanel.Dock="Top" Background="#282044" CornerRadius="13,13,0,0" Padding="22,17">
+   <DockPanel LastChildFill="False">
+    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+     <Image Source="Assets/Brand/app-icon-64.png" Width="36" Height="36" Margin="0,0,12,0"/>
+     <StackPanel>
+      <TextBlock x:Name="ModeTitle" Text="添加店铺" Foreground="White" FontSize="20" FontWeight="SemiBold"/>
+      <TextBlock Text="百川汇 · 店铺管理" Foreground="#B5A9D3" FontSize="11" Margin="0,3,0,0"/>
+     </StackPanel>
+    </StackPanel>
+    <Button x:Name="CancelEditorButton" DockPanel.Dock="Right" Content="&#xE8BB;" FontFamily="Segoe MDL2 Assets"
+            Foreground="White" Background="#3D3159" BorderBrush="#3D3159" Padding="10" VerticalAlignment="Top"
+            Click="CancelEditor" shell:WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="关闭"
+            AutomationProperties.Name="关闭店铺编辑窗口"/>
+   </DockPanel>
+  </Border>
+  <Grid>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="350"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+   <Border Background="#F0EDF9" BorderBrush="#E1DCED" BorderThickness="0,0,1,0" CornerRadius="0,0,0,12" Padding="19,23,10,18">
+    <DockPanel>
+     <TextBlock DockPanel.Dock="Top" Text="选择平台" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,19"/>
+     <ListBox x:Name="PlatformInput" BorderThickness="0" Background="Transparent" SelectionChanged="PlatformChanged"
+      ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="选择平台">
+      <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+      <ListBox.ItemTemplate><DataTemplate>
+       <StackPanel>
+        <Border CornerRadius="10" Background="White" Width="50" Height="50" HorizontalAlignment="Center">
+         <Image Source="{Binding LogoUri}" Stretch="Uniform" AutomationProperties.Name="{Binding Name}"/>
+        </Border>
+        <TextBlock Text="{Binding Name}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0" FontSize="12"/>
+       </StackPanel>
+      </DataTemplate></ListBox.ItemTemplate>
+     </ListBox>
+    </DockPanel>
+   </Border>
+   <ScrollViewer x:Name="EditorScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="35,35,35,26">
+     <TextBlock x:Name="PlatformTitle" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap"/>
+     <TextBlock x:Name="PlatformAddress" Foreground="#6B637C" Margin="0,10,0,30" TextWrapping="Wrap"/>
+     <Label Content="店铺名称" Target="{Binding ElementName=NameInput}" Padding="0,0,0,8" FontWeight="SemiBold"/>
+     <Border CornerRadius="8" BorderBrush="#D6CFE7" BorderThickness="1" Background="White">
+      <TextBox x:Name="NameInput" MaxLength="60" Padding="12,11" BorderThickness="0" Background="Transparent" TextChanged="NameChanged" AutomationProperties.Name="店铺名称"/>
+     </Border>
+     <TextBlock x:Name="NameHint" Text="填写便于区分的名称，同平台的每家店分别添加。" Foreground="#6B637C" TextWrapping="Wrap" Margin="0,9,0,20"/>
+     <Border x:Name="LoginHint" Background="#F0EDF9" CornerRadius="9" Padding="16">
+      <StackPanel>
+       <TextBlock Text="在官方页面完成登录" FontWeight="SemiBold"/>
+       <TextBlock Text="添加后将打开所选平台的商家登录页，请在该页面输入密码、扫码或完成验证码。" TextWrapping="Wrap" LineHeight="23" Margin="0,7,0,0" Foreground="#61586F"/>
+      </StackPanel>
+     </Border>
+     <TextBlock x:Name="Validation" Foreground="#A02C38" TextWrapping="Wrap" Margin="0,13,0,13" AutomationProperties.LiveSetting="Polite"/>
+     <StackPanel Orientation="Horizontal">
+      <Button x:Name="SaveButton" Content="添加并登录" IsDefault="True" Click="Save" Background="#5B4BCC" BorderBrush="#5B4BCC" Foreground="White"/>
+      <Button Content="取消" IsCancel="True" Margin="10,0,0,0"/>
+     </StackPanel>
+    </StackPanel>
+   </ScrollViewer>
+  </Grid>
+ </DockPanel>
+ </Border>
+</Window>

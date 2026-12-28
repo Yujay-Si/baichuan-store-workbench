@@ -1,0 +1,15 @@
+# Local verification records, browser profiles, screenshots, and backups
+/work/
+
+# Build and publish outputs
+bin/
+obj/
+/artifacts/
+*.pdb
+
+# Local Visual Studio state and temporary files
+.vs/
+*.user
+*.suo
+*.tmp
+*.temp
