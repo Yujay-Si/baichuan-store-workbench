@@ -1,0 +1,202 @@
+param(
+    [Parameter(Mandatory)][string]$InstallerPath,
+    [Parameter(Mandatory)][string]$LegacyInstallerPath,
+    [Parameter(Mandatory)][string]$FailureInstallerPath,
+    [Parameter(Mandatory)][string]$ChecksDirectory
+)
+$ErrorActionPreference = 'Stop'
+# Uses the real AppId and current-user shell folders. Never run against a user's desktop.
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+    throw 'This destructive install/uninstall matrix requires an ephemeral GitHub-hosted Windows runner.'
+}
+$ChecksDirectory = [IO.Path]::GetFullPath($ChecksDirectory)
+New-Item -ItemType Directory -Path $ChecksDirectory -Force | Out-Null
+$key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{9B1CA8E5-0D58-48A1-A129-6AA866167C74}_is1'
+$data = Join-Path $env:LOCALAPPDATA 'StoreWorkbench'
+$desktopLink = Join-Path ([Environment]::GetFolderPath('Desktop')) '百川汇.lnk'
+$startLink = Join-Path ([Environment]::GetFolderPath('Programs')) '百川汇.lnk'
+foreach ($path in @($key,$data,$desktopLink,$startLink)) {
+    if (Test-Path -LiteralPath $path) { throw "Refusing to change pre-existing state: $path" }
+}
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+$report = [ordered]@{ verified = $false; cases = @(); os = [Environment]::OSVersion.Version.ToString(); not_verified = @('Power loss','Disconnected network drives','Real merchant logins') }
+function Assert($Condition,[string]$Message) { if (-not $Condition) { throw $Message } }
+function Record([string]$Name) { $report.cases += $Name; Write-Output "PASS $Name" }
+function Fingerprint([string]$Root) {
+    $result=@{}
+    if (Test-Path -LiteralPath $Root) {
+        Get-ChildItem -LiteralPath $Root -Recurse -File | ForEach-Object {
+            $result[[IO.Path]::GetRelativePath($Root,$_.FullName)] = (Get-FileHash -LiteralPath $_.FullName).Hash
+        }
+    }
+    return $result
+}
+function EqualState($Before,$After,[string]$Name) {
+    Assert ($Before.Count -eq $After.Count) "$Name file set changed"
+    foreach ($entry in $Before.Keys) { Assert ($Before[$entry] -eq $After[$entry]) "$Name content changed: $entry" }
+}
+function AssertData { EqualState $script:dataBefore (Fingerprint $data) 'user data' }
+function RunSetup([string]$Setup,[string]$Name,[string[]]$Extra=@(),[bool]$Success=$true) {
+    $log=Join-Path $ChecksDirectory "$Name.log"
+    $arguments=@('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/LOG="'+$log+'"'))+$Extra
+    $p=Start-Process -FilePath $Setup -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    if(-not $p.WaitForExit(120000)) { throw "Installer timed out ($Name); leave process and evidence intact." }
+    if($Success) { Assert ($p.ExitCode -eq 0) "Installer failed: $Name, exit=$($p.ExitCode)" }
+    else { Assert ($p.ExitCode -ne 0) "Expected installer failure: $Name" }
+    AssertData
+    return $log
+}
+function CheckRegistration([string]$Root,[bool]$Desktop=$true) {
+    $entry=Get-ItemProperty -LiteralPath $key
+    Assert ($entry.'Inno Setup: App Path'.TrimEnd('\') -eq $Root.TrimEnd('\')) 'Registered install location mismatch'
+    Assert ($entry.UninstallString -match [regex]::Escape((Join-Path $Root 'unins000.exe'))) 'Uninstall entry mismatch'
+    Assert (Test-Path -LiteralPath (Join-Path $Root 'unins000.exe')) 'Uninstaller not installed under selected directory'
+    $shell=New-Object -ComObject WScript.Shell
+    foreach($link in @($startLink)+$(if($Desktop){@($desktopLink)}else{@()})) {
+        Assert (Test-Path -LiteralPath $link) "Missing shortcut $link"
+        $target=$shell.CreateShortcut($link).TargetPath
+        # WSH can return empty strings in CI; use the shell link's binary Unicode path as fallback evidence.
+        if(-not $target) {
+            $linkBytes=[IO.File]::ReadAllBytes($link)
+            $unicode=[Text.Encoding]::Unicode.GetString($linkBytes)
+            $ansi=[Text.Encoding]::Default.GetString($linkBytes)
+            Assert ($unicode.Contains($Root) -or $ansi.Contains($Root)) 'Shortcut does not contain the selected install directory'
+        } else { Assert ($target -eq (Join-Path $Root '百川汇.exe')) 'Shortcut target mismatch' }
+    }
+    if(-not $Desktop) { Assert (-not (Test-Path -LiteralPath $desktopLink)) 'Unrequested desktop shortcut created' }
+}
+function StartAndClose([string]$Root) {
+    $p=Start-Process -FilePath (Join-Path $Root '百川汇.exe') -PassThru
+    $deadline=(Get-Date).AddSeconds(45)
+    do { Start-Sleep -Milliseconds 250; $p.Refresh(); Assert (-not $p.HasExited) 'Installed app exited during startup' }
+    until($p.MainWindowHandle -ne 0 -or (Get-Date) -gt $deadline)
+    Assert ($p.MainWindowHandle -ne 0) 'Installed app main window missing'
+    $ui=[Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+    $button=$ui.FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'添加店铺'))
+    Assert ($null -ne $button) 'Installed app main control missing'
+    Assert ($p.CloseMainWindow() -and $p.WaitForExit(30000)) 'Installed app did not close normally'
+    AssertData
+}
+function Uninstall([string]$Root,[string]$Name) {
+    $null=RunSetup (Join-Path $Root 'unins000.exe') $Name
+    $deadline=(Get-Date).AddSeconds(30)
+    while((Test-Path -LiteralPath $key) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+    Assert (-not (Test-Path -LiteralPath $key)) 'Uninstall registration left behind'
+    Assert (-not (Test-Path -LiteralPath (Join-Path $Root '百川汇.exe'))) 'Application left after uninstall'
+    Assert (-not (Test-Path -LiteralPath $desktopLink)) 'Desktop shortcut left after uninstall'
+    Assert (-not (Test-Path -LiteralPath $startLink)) 'Start menu shortcut left after uninstall'
+    AssertData
+}
+function WizardDirectory([string]$ExpectedDefault,[string]$Choose) {
+    $p=Start-Process -FilePath $InstallerPath -ArgumentList @('/SP-','/NORESTART',('/LOG="'+(Join-Path $ChecksDirectory 'wizard.log')+'"')) -PassThru
+    $deadline=(Get-Date).AddSeconds(60)
+    $visited=$false
+    do {
+        Start-Sleep -Milliseconds 200; $p.Refresh()
+        if($p.HasExited) { break }
+        if($p.MainWindowHandle -eq 0) { continue }
+        $root=[Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+        $controls=$root.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
+        $buttons=@($controls | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and -not $_.Current.IsOffscreen })
+        $browse=@($buttons | Where-Object { $_.Current.Name -match '浏览|Browse' })
+        if($browse.Count -gt 0 -and -not $visited) {
+            $edit=@($controls | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::Edit -and -not $_.Current.IsOffscreen })[0]
+            $value=$edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+            Assert ($value.Current.Value.TrimEnd('\') -eq $ExpectedDefault.TrimEnd('\')) 'Wizard default directory changed'
+            Assert ($browse[0].Current.IsEnabled) 'Browse control disabled for fresh installation'
+            if($Choose) { $value.SetValue($Choose) }
+            $visited=$true
+        }
+        $accept=@($controls | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::RadioButton -and $_.Current.Name -match '我接受|I accept' -and -not $_.Current.IsOffscreen })
+        foreach($radio in $accept) {
+            $pattern=$null
+            if($radio.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern,[ref]$pattern)) { $pattern.Select() }
+            elseif($radio.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)) { $pattern.Invoke() }
+        }
+        # Do not install from this UI probe; silent matrix below runs the complete payload.
+        if($visited) {
+            $cancel=@($buttons | Where-Object { $_.Current.Name -match '^取消|Cancel' })[0]
+            $cancel.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            Start-Sleep -Milliseconds 200
+            $dialogs=[Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$p.Id))
+            foreach($dialog in $dialogs) {
+                $yes=$dialog.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Button)) | Where-Object { $_.Current.Name -match '是|Yes' } | Select-Object -First 1
+                if($yes) { $yes.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); break }
+            }
+            break
+        }
+        $next=$buttons | Where-Object { $_.Current.Name -match '下一步|Next' -and $_.Current.IsEnabled } | Select-Object -First 1
+        if($next) { $next.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+    } until((Get-Date) -gt $deadline)
+    Assert $visited 'Select destination page with editable path and Browse button was not shown'
+    Assert ($p.WaitForExit(10000)) 'Wizard probe did not cancel normally'
+    Record 'wizard: editable default/custom path and enabled Browse control'
+}
+try {
+    # Synthetic metadata and nested session files in a clean disposable Windows profile.
+    New-Item -ItemType Directory -Path $data,(Join-Path $data 'Profiles/11111111111111111111111111111111/Default'),(Join-Path $data 'Avatars') -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $data 'shops.json'),'[]')
+    [IO.File]::WriteAllText((Join-Path $data 'sidebar-layout.json'),'{"Version":1,"Groups":[],"Order":[],"Membership":{}}')
+    [IO.File]::WriteAllText((Join-Path $data 'shop-details.json'),'{"11111111-1111-1111-1111-111111111111":{"Notes":"保留备注","Mark":"常用"}}')
+    [IO.File]::WriteAllText((Join-Path $data 'Profiles/11111111111111111111111111111111/Default/Cookies'),'synthetic cookie database sentinel')
+    [IO.File]::WriteAllText((Join-Path $data 'Profiles/11111111111111111111111111111111/session-cookies.bin'),'synthetic encrypted session sentinel')
+    [IO.File]::WriteAllText((Join-Path $data 'Avatars/sentinel.png'),'avatar sentinel')
+    [IO.File]::WriteAllText((Join-Path $data 'workspace.lock'),'')
+    $dataBefore=Fingerprint $data
+    $default=Join-Path $env:LOCALAPPDATA 'Programs/BaichuanStoreWorkbench'
+    WizardDirectory $default (Join-Path $ChecksDirectory '界面输入 空格/百川汇')
+    $null=RunSetup $InstallerPath 'default-install' @('/TASKS=startmenuicon')
+    CheckRegistration $default $false; StartAndClose $default; Record 'fresh default directory: install, startup, shortcut and uninstall registration'
+    Uninstall $default 'default-uninstall'; Record 'default uninstall preserves all metadata, avatars and nested sessions'
+
+    $custom=Join-Path $ChecksDirectory '自定义安装 目录/百川汇 App'
+    $null=RunSetup $InstallerPath 'custom-install' @(('/DIR="'+$custom+'"'),'/TASKS=startmenuicon,desktopicon')
+    CheckRegistration $custom; StartAndClose $custom; Record 'fresh Chinese/space path: install and startup'
+    Uninstall $custom 'custom-uninstall'; Record 'Chinese/space path: uninstall and data preservation'
+
+    # Install the unchanged published v0.1.0 in a custom path, then upgrade with a conflicting /DIR.
+    $null=RunSetup $LegacyInstallerPath 'legacy-install' @(('/DIR="'+$custom+'"'),'/TASKS=desktopicon')
+    CheckRegistration $custom; StartAndClose $custom
+    $wrong=Join-Path $ChecksDirectory 'must-not-create-second-install'
+    $null=RunSetup $InstallerPath 'upgrade' @(('/DIR="'+$wrong+'"'))
+    Assert (-not (Test-Path -LiteralPath (Join-Path $wrong '百川汇.exe'))) 'Upgrade created a second application'
+    CheckRegistration $custom; StartAndClose $custom; Record 'published v0.1.0 custom-dir upgrade retains original directory, both shortcuts and uninstall entry'
+    $beforeFiles=Fingerprint $custom
+    $beforeRegistry=Get-ItemProperty -LiteralPath $key | Select-Object * -ExcludeProperty PSPath,PSParentPath,PSChildName,PSDrive,PSProvider | ConvertTo-Json -Compress
+    $beforeDesktop=(Get-FileHash -LiteralPath $desktopLink).Hash; $beforeStart=(Get-FileHash -LiteralPath $startLink).Hash
+    $failureLog=RunSetup $FailureInstallerPath 'failed-upgrade' @() $false
+    Assert ((Get-Content -LiteralPath $failureLog -Raw) -match 'Previous installation restored after failed upgrade') 'Rollback restoration did not run'
+    EqualState $beforeFiles (Fingerprint $custom) 'old installation after failed upgrade'
+    $afterRegistry=Get-ItemProperty -LiteralPath $key | Select-Object * -ExcludeProperty PSPath,PSParentPath,PSChildName,PSDrive,PSProvider | ConvertTo-Json -Compress
+    Assert ($beforeRegistry -eq $afterRegistry) 'Uninstall registration changed after failed upgrade'
+    Assert ($beforeDesktop -eq (Get-FileHash -LiteralPath $desktopLink).Hash -and $beforeStart -eq (Get-FileHash -LiteralPath $startLink).Hash) 'Shortcuts changed after failed upgrade'
+    CheckRegistration $custom; StartAndClose $custom; Record 'injected post-install failure restores old files, shortcuts, registry and startup'
+    Uninstall $custom 'upgrade-uninstall'; Record 'upgraded app uninstall remains valid and preserves all user data'
+
+    $blocked=Join-Path $ChecksDirectory 'blocked'; New-Item -ItemType Directory -Path $blocked -Force | Out-Null
+    $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $acl=Get-Acl -LiteralPath $blocked
+    $deny=[Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new($sid),'Write,Delete','ContainerInherit,ObjectInherit','None','Deny')
+    $acl.AddAccessRule($deny); Set-Acl -LiteralPath $blocked -AclObject $acl
+    try { $null=RunSetup $InstallerPath 'permission-denied' @(('/DIR="'+$blocked+'\App"')) $false }
+    finally { $acl.RemoveAccessRuleSpecific($deny); Set-Acl -LiteralPath $blocked -AclObject $acl }
+    Assert (-not (Test-Path -LiteralPath $key)) 'Failed first install left registration'
+    Record 'non-writable directory rejected before installation'
+    foreach($invalid in @($data,(Join-Path $data 'child'),$env:LOCALAPPDATA,($env:SystemDrive+'\'),(Join-Path $ChecksDirectory 'bad|name'))) {
+        $null=RunSetup $InstallerPath ('invalid-'+[Guid]::NewGuid().ToString('N')) @(('/DIR="'+$invalid+'"')) $false
+    }
+    Record 'invalid/root/data-overlap paths rejected without deleting data'
+    # Create a small isolated volume; the normal payload cannot fit.
+    $vhd=Join-Path $ChecksDirectory 'small.vhd'; $diskScript=Join-Path $ChecksDirectory 'diskpart.txt'
+    @('create vdisk file="'+$vhd+'" maximum=64 type=expandable','select vdisk file="'+$vhd+'"','attach vdisk','create partition primary','format fs=ntfs quick','assign letter=Z') | Set-Content -LiteralPath $diskScript -Encoding ascii
+    $disk=Start-Process diskpart.exe -ArgumentList @('/s',('"'+$diskScript+'"')) -WindowStyle Hidden -Wait -PassThru
+    Assert (Test-Path Z:\) 'Small test volume not mounted'
+    try { $null=RunSetup $InstallerPath 'disk-space' @('/DIR="Z:\Baichuan"') $false }
+    finally {
+        @('select vdisk file="'+$vhd+'"','detach vdisk') | Set-Content -LiteralPath $diskScript -Encoding ascii
+        Start-Process diskpart.exe -ArgumentList @('/s',('"'+$diskScript+'"')) -WindowStyle Hidden -Wait | Out-Null
+    }
+    Record 'insufficient disk space rejected before installation'
+    AssertData; $report.verified=$true
+} catch { $report.failure=$_.Exception.Message; throw }
+finally { $report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $ChecksDirectory 'verification.json') -Encoding UTF8 }

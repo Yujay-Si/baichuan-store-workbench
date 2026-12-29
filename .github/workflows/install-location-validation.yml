@@ -1,0 +1,69 @@
+name: Custom installation location validation
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/custom-install-location-*']
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: v0.1.0
+          path: work/product
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 8.0.428
+      - name: Prepare compiler and build a disposable payload
+        run: |
+          ./scripts/prepare-windows-build-tools.ps1
+          ./scripts/build-release.ps1 -Runtime win-x64 -SourceRoot (Join-Path $PWD 'work/product') -OutputDirectory (Join-Path $PWD 'artifacts/location')
+      - name: Compile upgrade and injected failure fixtures
+        run: |
+          $compiler = Join-Path $env:LOCALAPPDATA 'Programs/Inno Setup 6/ISCC.exe'
+          $payload = Join-Path $PWD 'artifacts/location/app'
+          $bytes = (Get-ChildItem $payload -File -Recurse | Measure-Object Length -Sum).Sum
+          $bootstrap = Join-Path $PWD 'work/release-v0.1.0/tools/MicrosoftEdgeWebview2Setup.exe'
+          foreach ($version in @('0.1.1','0.1.2')) {
+            $defines = @('/Qp',"/DAppVersion=$version",'/DRuntime=win-x64',"/DSourceRoot=$PWD/work/product","/DPublishDir=$payload","/DReleaseDir=$PWD/artifacts/location","/DWebViewBootstrapper=$bootstrap","/DPayloadBytes=$bytes")
+            if ($version -eq '0.1.2') { $defines += '/DInstallerTestFailure' }
+            & $compiler @defines installer/baichuan-store-workbench.iss
+            if ($LASTEXITCODE -ne 0) { throw 'Fixture compilation failed' }
+          }
+          $legacy = Join-Path $PWD 'artifacts/location/published-v0.1.0.exe'
+          Invoke-WebRequest 'https://github.com/Yujay-Si/baichuan-store-workbench/releases/download/v0.1.0/Baichuan-Store-Workbench-0.1.0-win-x64-Setup.exe' -OutFile $legacy
+          if ((Get-FileHash $legacy).Hash.ToLowerInvariant() -ne '2b58a0bc9128b098a4ad4b619f81cc5bf0bc74f92d9311206b8ac2d3fb62c949') { throw 'Published installer changed' }
+      - name: Exercise wizard, install, upgrade, failure rollback and uninstall
+        run: |
+          ./scripts/test-install-location.ps1 `
+            -InstallerPath "$PWD/artifacts/location/Baichuan-Store-Workbench-0.1.1-win-x64-Setup.exe" `
+            -LegacyInstallerPath "$PWD/artifacts/location/published-v0.1.0.exe" `
+            -FailureInstallerPath "$PWD/artifacts/location/Baichuan-Store-Workbench-0.1.2-win-x64-Setup.exe" `
+            -ChecksDirectory "$PWD/work/location-checks"
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: install-location-evidence
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            work/location-checks/**
+            artifacts/location/build-result.json
+      - name: Preserve candidate package only after all checks pass
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: install-location-candidate
+          retention-days: 14
+          path: artifacts/location/Baichuan-Store-Workbench-0.1.1-win-x64-Setup.exe

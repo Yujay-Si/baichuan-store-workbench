@@ -51,7 +51,12 @@ WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
 DisableWelcomePage=no
+DisableDirPage=no
 UsePreviousAppDir=yes
+UsePreviousTasks=yes
+UsePreviousGroup=yes
+AlwaysShowDirOnReadyPage=yes
+AllowCancelDuringInstall=no
 UninstallDisplayName=百川汇
 VersionInfoVersion={#AppVersion}.0
 VersionInfoProductName=百川汇
@@ -62,6 +67,7 @@ ChangesAssociations=no
 Name: "chinesesimp"; MessagesFile: "ChineseSimplified.isl"
 
 [Tasks]
+Name: "startmenuicon"; Description: "创建开始菜单快捷方式"
 Name: "desktopicon"; Description: "创建桌面快捷方式"; Flags: unchecked
 
 [Files]
@@ -69,13 +75,15 @@ Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 Source: "{#WebViewBootstrapper}"; Flags: dontcopy
 
 [Icons]
-Name: "{autoprograms}\百川汇"; Filename: "{app}\百川汇.exe"
+Name: "{autoprograms}\百川汇"; Filename: "{app}\百川汇.exe"; Tasks: startmenuicon
 Name: "{autodesktop}\百川汇"; Filename: "{app}\百川汇.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\百川汇.exe"; Description: "运行百川汇"; Flags: nowait postinstall skipifsilent
 
 [Code]
+#include "InstallLocation.iss"
+
 function WebView2Installed: Boolean;
 var
   Version: String;
@@ -92,7 +100,8 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ExitCode: Integer;
 begin
-  Result := '';
+  Result := CheckInstallLocation;
+  if Result <> '' then Exit;
   if not WebView2Installed then
   begin
     ExtractTemporaryFile('MicrosoftEdgeWebview2Setup.exe');

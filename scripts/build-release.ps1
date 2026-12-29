@@ -80,7 +80,8 @@ $features
 $limits
 "@ | Set-Content -LiteralPath (Join-Path $releasePayload 'RELEASE-NOTES.md') -Encoding UTF8
 
-& $InnoCompilerPath "/DAppVersion=$releaseVersion" "/DRuntime=$Runtime" "/DSourceRoot=$SourceRoot" "/DPublishDir=$releasePayload" `
+$payloadBytes = (Get-ChildItem -LiteralPath $releasePayload -File -Recurse | Measure-Object Length -Sum).Sum
+& $InnoCompilerPath "/DAppVersion=$releaseVersion" "/DRuntime=$Runtime" "/DSourceRoot=$SourceRoot" "/DPublishDir=$releasePayload" "/DPayloadBytes=$payloadBytes" `
     "/DReleaseDir=$releaseOutput" "/DWebViewBootstrapper=$webViewInstaller" `
     (Join-Path $releaseRoot 'installer/baichuan-store-workbench.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
