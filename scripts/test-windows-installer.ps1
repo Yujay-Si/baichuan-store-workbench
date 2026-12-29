@@ -155,8 +155,12 @@ try {
     if ((Read-PeMachine $smokeExe) -ne $expectedMachine) { throw 'Smoke harness is not native.' }
     $modes = @('write','read','picker','tabclose','shopactions','sidebar','avatars','chrome')
     if ([version]$report.installed_version -ge [version]'0.2.0') { $modes += @('splitter','updates') }
+    if ([version]$report.installed_version -ge [version]'0.2.1') {
+        $modes += @('sessionrestore','sessioncheckpoint','sessioncrashwrite','sessioncrashread','singleclick','taborder')
+    }
     foreach ($mode in $modes) {
         $data = if ($mode -in @('write','read')) { Join-Path $ChecksDirectory 'sessions' } else { Join-Path $ChecksDirectory $mode }
+        if ($mode -in @('sessioncrashwrite','sessioncrashread')) { $data = Join-Path $ChecksDirectory 'session-crash' }
         $stdout = Join-Path $ChecksDirectory "$mode.stdout.log"
         $stderr = Join-Path $ChecksDirectory "$mode.stderr.log"
         $check = Start-Process -FilePath $smokeExe -ArgumentList @($mode,('"' + $data + '"')) -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru

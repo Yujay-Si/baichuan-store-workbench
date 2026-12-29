@@ -1,6 +1,6 @@
 # 百川汇
 
-百川汇是基于 WPF 和 Microsoft Edge WebView2 的 Windows 多平台、多店铺桌面工作台。本版为 **0.2.0**；此前 0.1.19 等编号为内部开发记录。
+百川汇是基于 WPF 和 Microsoft Edge WebView2 的 Windows 多平台、多店铺桌面工作台。本版为 **0.2.1**；此前 0.1.19 等编号为内部开发记录。
 
 ## 项目解决什么问题
 
@@ -14,8 +14,8 @@
 | --- | --- |
 | 多平台入口 | 内置拼多多、淘宝、京东、抖店、微信小店、快手小店、天猫、阿里巴巴（1688）八个平台入口 |
 | 同平台多店隔离 | 每家店铺使用独立 WebView2 资料目录；同一店铺的新页面共享该店会话；重命名保留店铺 ID 和原资料目录 |
-| 会话保存与恢复 | 正常关闭页面或退出时保存会话 Cookie 快照，再次打开原店铺时恢复；快照由 Windows 当前用户加密保护 |
-| 多标签浏览 | 切换、单独关闭页面，支持后退、前进、刷新和返回后台首页；平台新开的网页归属原店铺 |
+| 会话保存与恢复 | 页面加载后和运行中每 30 秒自动保存会话 Cookie 快照，正常关页和退出时再保存；恢复只补充缺失 Cookie，保留浏览器已有状态；快照由 Windows 当前用户加密保护 |
+| 多标签浏览 | 切换、拖动调整标签顺序、单独关闭页面，支持后退、前进、刷新和返回后台首页；平台新开的网页归属原店铺 |
 | 店铺定位与整理 | 按店名或平台名称搜索、筛选已打开店铺，支持拖动排序、分组、组内置顶或置底 |
 | 店铺辨识 | 平台 Logo、店名首字占位头像、本地图片头像，以及登录后自动识别并缓存平台已有头像 |
 | 本地管理 | 重命名、复制店名、编辑备注和标记；删除店铺后可从「最近删除」恢复原 ID 及资料 |
@@ -30,7 +30,7 @@
 
 ### 安装桌面版
 
-1. 在 [v0.2.0 Release](https://github.com/Yujay-Si/baichuan-store-workbench/releases/tag/v0.2.0) 按 CPU 架构下载安装包：x64 选择文件名含 `win-x64` 的 Setup.exe，ARM64 选择含 `win-arm64` 的 Setup.exe。
+1. 在 [v0.2.1 Release](https://github.com/Yujay-Si/baichuan-store-workbench/releases/tag/v0.2.1) 按 CPU 架构下载安装包：x64 选择文件名含 `win-x64` 的 Setup.exe，ARM64 选择含 `win-arm64` 的 Setup.exe。
 2. 运行安装向导。x64 包要求 Windows 10 1809 及以上，ARM64 包要求 Windows 11 及以上，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\BaichuanStoreWorkbench`，提供开始菜单快捷方式和可选桌面快捷方式。
 3. 安装包包含 .NET 8 运行时，无需单独安装 .NET。需要 Microsoft Edge WebView2 Runtime，缺失时由安装程序调用微软官方引导程序联网补齐，失败时会提示重试。
 4. 从开始菜单打开「百川汇」，按下方步骤添加店铺并由本人完成平台登录。访问商家后台需要联网。
@@ -51,7 +51,7 @@
 ./scripts/build-release.ps1 -Runtime win-arm64
 ```
 
-如果 SDK 或编译器不在默认位置，可传入 `-DotnetPath` 和 `-InnoCompilerPath`。脚本会发布自包含应用、校验微软 WebView2 引导程序的数字签名、生成安装包与校验文件，输出至 `artifacts/releases/v0.2.0/<runtime>/`；其中 `app/百川汇.exe` 也可以在保留完整 app 目录时直接运行。
+如果 SDK 或编译器不在默认位置，可传入 `-DotnetPath` 和 `-InnoCompilerPath`。脚本会发布自包含应用、校验微软 WebView2 引导程序的数字签名、生成安装包与校验文件，输出至 `artifacts/releases/v0.2.1/<runtime>/`；其中 `app/百川汇.exe` 也可以在保留完整 app 目录时直接运行。
 
 `artifacts/`、`work/` 和构建缓存已被 Git 忽略，不随源码提交。源码不需要配置数据库、模型 API 或代理服务。打包脚本见 [build-release.ps1](scripts/build-release.ps1)，安装规则见 [安装脚本](installer/baichuan-store-workbench.iss)。
 
@@ -61,8 +61,8 @@
 
 1. 按安装方法启动程序。已有桌面「百川汇」快捷方式时，也可通过快捷方式打开。
 2. 点击「添加店铺」，选择平台卡片并填写便于区分的名称。同平台的每家店各添加一次。
-3. 点击「添加并登录」打开对应平台后台，按官方页面提示完成密码、扫码或验证码操作。已有店铺可从左侧双击打开。
-4. 通过左侧搜索或「已打开」筛选定位店铺，再用右侧顶部标签切换。平台新开的网页会进入同一店铺下的新标签。点击标签右侧「×」保存会话并关闭该页；关闭未选中的标签时保留当前页面。关闭标签或退出工作台后，从店铺列表重新打开即可尝试继续使用原会话。
+3. 点击「添加并登录」打开对应平台后台，按官方页面提示完成密码、扫码或验证码操作。已有店铺在左侧单击即可打开或切换后台；已打开的店铺直接复用原标签，长按拖动排序和右键管理仍保留。
+4. 通过左侧搜索或「已打开」筛选定位店铺，再用右侧顶部标签切换。按住顶部标签文字拖动，按插入位置提示松开即可调整顺序，按 Esc 取消；排序保留原网页，不重新加载。平台新开的网页会进入同一店铺下的新标签。点击标签右侧「×」保存会话并关闭该页；关闭未选中的标签时保留当前页面。关闭标签或退出工作台后，从店铺列表重新打开即可尝试继续使用原会话。
 5. 新增店铺默认自动同步该店在平台上已有的头像，完成登录并进入后台后识别；识别不到时继续显示占位头像。也可在左侧店铺项上右键，选择「设置店铺头像」并选取本地图片。手动设置或恢复默认头像会暂停自动同步；可右键启用「自动同步店铺头像」或点击「立即同步店铺头像」。头像右下角显示该平台 Logo。未设置头像时使用店名首字，平台 Logo 始终显示。
 
 6. 按住店铺卡片约 0.35 秒后移动鼠标，可拖动调整顺序；松开保存，按 Esc 取消。
@@ -118,6 +118,7 @@
 - `%LOCALAPPDATA%\StoreWorkbench\shops.json` 保存店铺名称、平台和固定 ID。
 - `%LOCALAPPDATA%\StoreWorkbench\Profiles\<店铺 ID>` 保存该店铺的 WebView2 数据。改名保留 ID。浏览器数据由运行时管理，这个目录可能包含有效登录状态，应随 Windows 用户数据保护。
 - 各店铺资料目录中的 `session-cookies.bin` 为会话 Cookie 加密快照，使用 Windows 当前用户的数据保护机制；不要将资料目录作为可公开分享的文件，也不要假设复制到另一 Windows 用户后可以直接恢复登录。
+- 会话恢复只补充浏览器缺失的 Cookie，不覆盖已有 Cookie，不延长持久 Cookie 的有效期；损坏的可选快照会记录错误并继续打开原浏览器资料。各资料目录的 `session-events.jsonl` 仅记录时间、保存/恢复动作、会话 Cookie 数量和错误类型，不记录 Cookie 名称、值、网址或账号；日志轮转保留当前文件及上一份。
 - `%LOCALAPPDATA%\StoreWorkbench\sidebar-layout.json` 独立保存排序和分组，`.bak` 为上一次布局。不会迁移或改写店铺登录资料。
 - `%LOCALAPPDATA%\StoreWorkbench\deleted-shops.json` 保存可恢复删除记录；`shop-details.json` 保存本地备注与标记。两者不含浏览器登录凭证，写入前一版保留 `.bak`。
 - `%LOCALAPPDATA%\StoreWorkbench\avatar-sync.json` 保存用户的头像同步开关；自动头像按店铺 ID 缓存在 `Avatars/Auto`。
@@ -139,6 +140,12 @@ $smoke = Resolve-Path tests/SessionSmoke/bin/Release/net8.0-windows10.0.17763.0/
 & $smoke filtered (Join-Path $testRoot 'filtered')
 & $smoke tabs (Join-Path $testRoot 'tabs')
 & $smoke tabclose (Join-Path $testRoot 'tabclose')
+& $smoke taborder (Join-Path $testRoot 'taborder')
+& $smoke sessionrestore (Join-Path $testRoot 'sessionrestore')
+& $smoke sessioncheckpoint (Join-Path $testRoot 'sessioncheckpoint')
+# 以下两项必须使用同一个全新隔离目录；第一项直接退出测试进程，跳过正常关窗保存
+& $smoke sessioncrashwrite (Join-Path $testRoot 'sessioncrash')
+& $smoke sessioncrashread (Join-Path $testRoot 'sessioncrash')
 ```
 
 烟测用环回网页模拟同平台两个账户，断言 Cookie 和 `localStorage` 彼此独立，并在关闭页面、重新启动进程后恢复。`routes` 会在临时浏览器目录中访问各平台公开入口。`tabs` 从工作台正常入口打开两个拼多多标签，来回切换并检查每一页都能渲染。真实验收时，逐家核对后台账号，再退出工作台启动一次。系统重启后的验收可在下一次正常重启时进行。
@@ -164,6 +171,8 @@ EXE 中文命名、弹窗样式及数据兼容检查见 [0.1.14 弹窗样式与E
 ## 许可证与第三方资源
 
 **0.2.0** 的使用及附件规范见 [桌面检查更新与发布规范](docs/桌面检查更新与发布规范.md)，开发阶段测试范围及未验证事项见 [桌面更新验收报告](docs/桌面更新验收报告.md)。正式安装包的逐架构验证记录和校验值见 [v0.2.0 Release](https://github.com/Yujay-Si/baichuan-store-workbench/releases/tag/v0.2.0) 附件。
+
+**0.2.1** 改进会话自动保存与恢复，左侧单击即可打开或切换后台，顶部标签支持拖动排序。发布功能和边界见 [v0.2.1 说明](docs/releases/v0.2.1.md)，逐架构验证和校验文件随 [v0.2.1 Release](https://github.com/Yujay-Si/baichuan-store-workbench/releases/tag/v0.2.1) 提供。
 
 项目代码使用 [MIT License](LICENSE)。平台名称、Logo 及第三方资源的权利归原权利人，本项目的 MIT 声明不授予这些素材的第三方权利。平台图片来源记录见 [sources.json](src/StoreWorkbench/Assets/Platforms/sources.json)，公开分发前仍需核对适用的使用许可。
 

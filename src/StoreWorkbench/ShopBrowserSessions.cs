@@ -7,13 +7,13 @@ namespace StoreWorkbench;
 public sealed class ShopBrowserSessions(string dataDirectory)
 {
     private readonly Dictionary<Guid, Task<CoreWebView2Environment>> environments = [];
-    private readonly HashSet<Guid> restored = [];
+    private readonly Dictionary<Guid, Task> restorations = [];
 
     public Task SaveAsync(WebView2 view) => SessionCookieStore.SaveAsync(view.CoreWebView2);
 
     public void Release(Guid shopId)
     {
-        restored.Remove(shopId);
+        restorations.Remove(shopId);
         environments.Remove(shopId);
     }
 
@@ -45,11 +45,13 @@ public sealed class ShopBrowserSessions(string dataDirectory)
 
         await view.EnsureCoreWebView2Async(environment);
         var core = view.CoreWebView2;
-        if (!restored.Contains(shopId))
+        if (!restorations.TryGetValue(shopId, out var restoration))
         {
-            SessionCookieStore.Restore(core);
-            restored.Add(shopId);
+            restoration = SessionCookieStore.RestoreAsync(core);
+            restorations.Add(shopId, restoration);
         }
+        // Popups must wait for the same restoration before starting their own navigation.
+        await restoration;
         core.Settings.IsPasswordAutosaveEnabled = false;
         core.Settings.IsGeneralAutofillEnabled = false;
         core.Settings.IsWebMessageEnabled = false;

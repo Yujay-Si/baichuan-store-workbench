@@ -22,11 +22,11 @@ public partial class MainWindow
     private Shop? dragCandidate;
     private bool dragArmed;
     private bool draggingShop;
-    private long ignoreDoubleClickUntil;
+    private long ignoreSidebarClickUntil;
     private long lastAutoScroll;
     private DropMark? dropMark;
     private AdornerLayer? dropLayer;
-    private const string SidebarDefaultHint = "长按拖动排序 · 右键管理分组";
+    private const string SidebarDefaultHint = "单击打开 · 长按排序 · 右键管理";
 
     public sealed record ShopDragToken(MainWindow Owner, Guid ShopId);
     private sealed record SidebarTarget(Guid GroupId, Guid? Peer, bool After, UIElement Visual, bool GroupHeader);
@@ -192,17 +192,28 @@ public partial class MainWindow
         }
         finally
         {
-            ignoreDoubleClickUntil = Environment.TickCount64 + 350;
+            ignoreSidebarClickUntil = Environment.TickCount64 + 350;
             draggingShop = false;
             ResetDragCandidate();
             ClearDropMark();
         }
     }
 
-    private void SidebarMouseUp(object sender, MouseButtonEventArgs e)
+    private async void SidebarMouseUp(object sender, MouseButtonEventArgs e)
     {
+        var shop = dragCandidate;
+        // Open on release so a press intended for dragging or a right-click never switches the backend.
+        var open = e.ChangedButton == MouseButton.Left && !draggingShop && !dragArmed && dragGesture.Active
+            && Environment.TickCount64 >= ignoreSidebarClickUntil && shop is not null
+            && Ancestor<ListBoxItem>(e.OriginalSource as DependencyObject)?.DataContext is Shop released
+            && released.Id == shop.Id;
         if (!draggingShop)
             ResetDragCandidate();
+        if (open)
+        {
+            ShopList.SelectedItem = shop;
+            await OpenShopAsync(shop!);
+        }
     }
 
     private void SidebarMouseLeave(object sender, MouseEventArgs e)

@@ -72,7 +72,7 @@ public partial class MainWindow
     private async Task SaveExitStateAsync()
     {
         var pages = Pages.Items.OfType<System.Windows.Controls.TabItem>().Select(tab => (Page)tab.Tag)
-            .Where(page => !page.Failed && page.Core is not null)
+            .Where(page => page.Initialized && !page.Failed && page.Core is not null)
             .GroupBy(page => page.Shop.Id).Select(group => group.First()).ToArray();
         foreach (var page in pages) await sessions.SaveAsync(page.Browser);
         // Existing metadata edits are synchronous. Persist the current pane setting with

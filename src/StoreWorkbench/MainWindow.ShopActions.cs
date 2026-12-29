@@ -100,7 +100,7 @@ public partial class MainWindow
 
     private async Task SaveShopSessionAsync(Guid id)
     {
-        var representative = ShopPages(id).FirstOrDefault(page => !page.Failed && page.Core is not null);
+        var representative = ShopPages(id).FirstOrDefault(page => page.Initialized && !page.Failed && page.Core is not null);
         if (representative is not null) await sessions.SaveAsync(representative.Browser);
     }
 

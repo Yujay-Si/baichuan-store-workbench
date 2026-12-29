@@ -101,7 +101,7 @@ internal static class Program
         {
             try { SemanticVersion.Parse(invalid); throw new InvalidOperationException("Bad SemVer accepted: " + invalid); } catch (FormatException) { }
         }
-        Check(SemanticVersion.Current.Value == "0.2.0", "The running assembly does not expose the actual 0.2.0 release version");
+        Check(SemanticVersion.Current.Value == "0.2.1", "The running assembly does not expose the actual 0.2.1 release version");
         Pass("SemVer numeric/prerelease/build metadata/large integer rules and actual assembly version");
 
         Check(UpdatePlatform.Runtime(Architecture.X64, 17763) == "win-x64", "x64 runtime selection");
@@ -216,10 +216,15 @@ internal static class Program
         var operation = ui.DownloadAndInstallAsync();
         await ui.DownloadAndInstallAsync();
         var ticks = 0;
+        var heartbeat = new TaskCompletionSource();
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
-        timer.Tick += (_, _) => ticks++; timer.Start();
-        await Task.Delay(120); ui.CancelOperation(); await operation; timer.Stop(); handler.DelayBody = false;
-        Check(ticks > 0 && ui.State == "cancelled" && installCalls == 0, "UI blocked or duplicate download/installer started"); ui.Close();
+        timer.Tick += (_, _) => { ticks++; heartbeat.TrySetResult(); }; timer.Start();
+        // A fixed 120ms sleep races the dispatcher's background-priority timer under browser-test load.
+        // Require an actual UI heartbeat within a bounded window before testing cancellation.
+        try { await heartbeat.Task.WaitAsync(TimeSpan.FromSeconds(2)); ui.CancelOperation(); await operation; }
+        finally { timer.Stop(); handler.DelayBody = false; }
+        Check(ticks > 0 && ui.State == "cancelled" && installCalls == 0,
+            $"UI blocked or duplicate download/installer started: ticks={ticks}, state={ui.State}, installs={installCalls}"); ui.Close();
         Pass("UI remains responsive while downloading; cancellation and duplicate Update clicks cannot start installers");
         var logs = File.ReadAllText(Path.Combine(root, "logs", "updates.log"));
         Check(!logs.Contains("Cookie", StringComparison.OrdinalIgnoreCase) && !logs.Contains("signed=") && !logs.Contains("UPDATER_SECRET"), "Sensitive values logged");

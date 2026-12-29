@@ -20,11 +20,13 @@ public partial class MainWindow : Window
         public string Status { get; set; } = "正在启动浏览器…";
         public bool Closed { get; set; }
         public bool Failed { get; set; }
+        public bool Initialized { get; set; }
         public Uri? LastWebAddress { get; set; }
         public int AvatarEpoch { get; set; }
 
         public void ResetBrowser()
         {
+            Initialized = false;
             BrowserContextMenu.Dismiss(Browser);
             Browser.Dispose();
             Browser = new WebView2();
@@ -51,6 +53,7 @@ public partial class MainWindow : Window
         InitializeChrome();
         InitializeSidebar();
         InitializeAvatarSync();
+        InitializeSessionPersistence();
         RefreshShopList();
     }
 
@@ -132,7 +135,7 @@ public partial class MainWindow : Window
     private async void OpenSelectedShop(object sender, RoutedEventArgs e)
     {
         if (e is MouseButtonEventArgs mouse && (mouse.ChangedButton != MouseButton.Left
-            || Environment.TickCount64 < ignoreDoubleClickUntil
+            || Environment.TickCount64 < ignoreSidebarClickUntil
             || Ancestor<ListBoxItem>(mouse.OriginalSource as DependencyObject)?.DataContext is not Shop))
             return;
         if (ShopList.SelectedItem is Shop shop)
@@ -227,6 +230,7 @@ public partial class MainWindow : Window
             ToolTip = page.Shop.DisplayName
         });
         page.Tab.Header = header;
+        page.Tab.ToolTip = "按住标签文字拖动可调整顺序，按 Esc 取消";
     }
 
     private async Task<bool> InitializePageAsync(Page page)
@@ -270,14 +274,19 @@ public partial class MainWindow : Window
                 SetStatus(page, args.IsSuccess
                     ? DescribeLocation(page.Shop.Platform, core.Source)
                     : $"页面加载失败（{args.WebErrorStatus}），可以点击刷新。");
-                if (args.IsSuccess) ScheduleAvatarSync(page);
+                if (args.IsSuccess)
+                {
+                    ScheduleAvatarSync(page);
+                    ScheduleSessionCheckpoint(page);
+                }
             };
-            core.HistoryChanged += (_, _) => { page.AvatarEpoch++; ScheduleAvatarSync(page); };
+            core.HistoryChanged += (_, _) => { page.AvatarEpoch++; ScheduleAvatarSync(page); ScheduleSessionCheckpoint(page); };
             core.ProcessFailed += (_, args) =>
             {
                 page.Failed = true;
                 SetStatus(page, $"浏览器运行异常（{args.ProcessFailedKind}），可以点击刷新恢复。");
             };
+            page.Initialized = true;
             return true;
         }
         catch (Exception error)
@@ -399,7 +408,7 @@ public partial class MainWindow : Window
         if (close is not null) close.IsEnabled = false;
         try
         {
-            if (page.Core is not null && !page.Failed)
+            if (page.Initialized && page.Core is not null && !page.Failed)
                 await sessions.SaveAsync(page.Browser);
             RemovePage(page);
         }
@@ -438,17 +447,19 @@ public partial class MainWindow : Window
 
     private void SwitchPage(object sender, SelectionChangedEventArgs e)
     {
-        if (e.Source == Pages)
+        if (e.Source == Pages && !reorderingPages) UpdateActivePageVisibility();
+    }
+
+    private void UpdateActivePageVisibility()
+    {
+        // Switching or moving tab headers must never detach the browser HWND from its parent.
+        var active = ActivePage;
+        foreach (var tab in Pages.Items.OfType<TabItem>())
         {
-            // Switching the tab header must never detach the browser HWND from its parent.
-            var active = ActivePage;
-            foreach (var tab in Pages.Items.OfType<TabItem>())
-            {
-                var page = (Page)tab.Tag;
-                page.Browser.Visibility = page == active ? Visibility.Visible : Visibility.Hidden;
-            }
-            DisplayStatus();
+            var page = (Page)tab.Tag;
+            page.Browser.Visibility = page == active ? Visibility.Visible : Visibility.Hidden;
         }
+        DisplayStatus();
     }
 
     private void SetStatus(Page page, string status)
@@ -533,6 +544,9 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         HasClosed = true;
+        ClearTabInsertion();
+        sessionTimer.Stop();
+        sessionLifetime.Cancel();
         avatarTimer.Stop();
         avatarLifetime.Cancel();
         avatarSync.Dispose();

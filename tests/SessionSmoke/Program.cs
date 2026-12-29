@@ -15,7 +15,7 @@ internal static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        if (args.Length != 2 || args[0] is not ("write" or "read" or "routes" or "tabs" or "tabclose" or "filtered" or "chrome" or "splitter" or "updates" or "picker" or "tmallroute" or "logo" or "menus" or "sidebar" or "shopactions" or "avatars" or "avatar-live" or "avatar-live-taobao"))
+        if (args.Length != 2 || args[0] is not ("taborder" or "singleclick" or "sessioncrashwrite" or "sessioncrashread" or "sessioncheckpoint" or "sessionrestore" or "write" or "read" or "routes" or "tabs" or "tabclose" or "filtered" or "chrome" or "splitter" or "updates" or "picker" or "tmallroute" or "logo" or "menus" or "sidebar" or "shopactions" or "avatars" or "avatar-live" or "avatar-live-taobao"))
             return 2;
 
         Directory.CreateDirectory(args[1]);
@@ -40,7 +40,19 @@ internal static partial class Program
         {
             try
             {
-                if (args[0] == "tabclose")
+                if (args[0] == "taborder")
+                    await VerifyTabOrderAsync(args[1], origin);
+                else if (args[0] == "singleclick")
+                    await VerifySingleClickAsync(args[1], origin);
+                else if (args[0] == "sessioncrashwrite")
+                    await VerifySessionCheckpointAsync(args[1], origin, abruptExit: true);
+                else if (args[0] == "sessioncrashread")
+                    await VerifyCheckpointRestartAsync(args[1], panel);
+                else if (args[0] == "sessioncheckpoint")
+                    await VerifySessionCheckpointAsync(args[1], origin);
+                else if (args[0] == "sessionrestore")
+                    await VerifySessionRestoreAsync(args[1], panel);
+                else if (args[0] == "tabclose")
                     await VerifyTabCloseAsync(args[1], origin);
                 else if (args[0] == "updates")
                     await VerifyUpdateExitAsync(args[1], origin);
