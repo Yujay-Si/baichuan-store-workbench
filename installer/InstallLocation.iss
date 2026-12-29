@@ -143,7 +143,10 @@ begin
     Exit;
   end;
   for Index := 1 to Length(Target) do
-    if (Pos(Target[Index], '*?"<>|') <> 0) or ((Target[Index] = ':') and (Index <> 2)) then
+    { Pascal Script's Char coercion depends on the host ANSI codepage.
+      Keep each character as a Unicode string so Chinese paths also work on English Windows. }
+    if (Pos(Copy(Target, Index, 1), '*?"<>|') <> 0) or
+       ((Copy(Target, Index, 1) = ':') and (Index <> 2)) then
     begin
       Result := '安装路径含有无效字符，请返回重新选择文件夹。';
       Exit;
