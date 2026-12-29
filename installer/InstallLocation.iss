@@ -12,6 +12,9 @@ var
   OriginalDirectoryBrowse: TNotifyEvent;
 
 function CheckInstallLocation: String; forward;
+#ifdef InstallerTestFailure
+procedure InjectInstallFailure; forward;
+#endif
 
 procedure BrowseInstallDirectory(Sender: TObject);
 var
@@ -305,17 +308,22 @@ begin
     SnapshotComplete := True;
     Log('Upgrade snapshot completed: ' + BackupDir);
   end;
+#ifdef InstallerTestFailure
+  { ssInstall exceptions are fatal; per-file AfterInstall exceptions are merely
+    displayed by Inno and must not be used to simulate an aborted transaction. }
+  if CurStep = ssInstall then InjectInstallFailure;
+#endif
   if CurStep = ssDone then InstallationComplete := True;
 end;
 
 #ifdef InstallerTestFailure
 procedure InjectInstallFailure;
 begin
-  if CompareText(ExtractFileName(ExpandConstant(CurrentFilename)), '百川汇.dll') = 0 then
+  if SnapshotComplete then
   begin
     { Test-only package: prove a partially replaced DLL is restored, not merely that
       an untouched old installation survives a preflight failure. }
-    if not SaveStringToFile(ExpandConstant(CurrentFilename), 'injected incomplete file', False) then
+    if not SaveStringToFile(ExpandConstant('{app}\百川汇.dll'), 'injected incomplete file', False) then
       RaiseException('隔离测试无法准备文件写入故障。');
     Log('Injected failure after replacing application DLL.');
     RaiseException('隔离测试：模拟文件写入失败，正在回滚并恢复原版本。');
