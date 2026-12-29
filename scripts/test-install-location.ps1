@@ -46,6 +46,35 @@ function RunSetup([string]$Setup,[string]$Name,[string[]]$Extra=@(),[bool]$Succe
     AssertData
     return $log
 }
+function Read-ShortcutTarget([string]$Path) {
+    # Read the actual Shell Link through IPersistFile/IShellLinkW instead of WSH's late-bound adapter.
+    if (-not ('Baichuan.Release.ShortcutInspector' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Text;
+namespace Baichuan.Release {
+    public static class ShortcutInspector {
+        [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IShellLinkW {
+            void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int count, IntPtr findData, uint flags);
+        }
+        public static string Read(string path) {
+            object link = Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("00021401-0000-0000-C000-000000000046")));
+            try {
+                ((IPersistFile)link).Load(path, 0);
+                var target = new StringBuilder(32768);
+                ((IShellLinkW)link).GetPath(target, target.Capacity, IntPtr.Zero, 4);
+                return target.ToString();
+            } finally { Marshal.FinalReleaseComObject(link); }
+        }
+    }
+}
+'@
+    }
+    return [Baichuan.Release.ShortcutInspector]::Read($Path)
+}
 function CheckRegistration([string]$Root,[bool]$Desktop=$true) {
     $entry=Get-ItemProperty -LiteralPath $key
     Assert ($entry.'Inno Setup: App Path'.TrimEnd('\') -eq $Root.TrimEnd('\')) 'Registered install location mismatch'
@@ -54,14 +83,8 @@ function CheckRegistration([string]$Root,[bool]$Desktop=$true) {
     $shell=New-Object -ComObject WScript.Shell
     foreach($link in @($startLink)+$(if($Desktop){@($desktopLink)}else{@()})) {
         Assert (Test-Path -LiteralPath $link) "Missing shortcut $link"
-        $target=$shell.CreateShortcut($link).TargetPath
-        # WSH can return empty strings in CI; use the shell link's binary Unicode path as fallback evidence.
-        if(-not $target) {
-            $linkBytes=[IO.File]::ReadAllBytes($link)
-            $unicode=[Text.Encoding]::Unicode.GetString($linkBytes)
-            $ansi=[Text.Encoding]::Default.GetString($linkBytes)
-            Assert ($unicode.Contains($Root) -or $ansi.Contains($Root)) 'Shortcut does not contain the selected install directory'
-        } else { Assert ($target -eq (Join-Path $Root '百川汇.exe')) 'Shortcut target mismatch' }
+        $target=Read-ShortcutTarget $link
+        Assert ($target -eq (Join-Path $Root '百川汇.exe')) 'Shortcut target mismatch'
     }
     if(-not $Desktop) { Assert (-not (Test-Path -LiteralPath $desktopLink)) 'Unrequested desktop shortcut created' }
 }
@@ -104,7 +127,17 @@ function WizardDirectory([string]$ExpectedDefault,[string]$Choose) {
             $value=$edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
             Assert ($value.Current.Value.TrimEnd('\') -eq $ExpectedDefault.TrimEnd('\')) 'Wizard default directory changed'
             Assert ($browse[0].Current.IsEnabled) 'Browse control disabled for fresh installation'
-            if($Choose) { $value.SetValue($Choose) }
+            $browse[0].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            Start-Sleep -Milliseconds 200
+            $dialogs=[Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$p.Id))
+            $browseClosed=$false
+            foreach($dialog in $dialogs) {
+                if($dialog.Current.NativeWindowHandle -eq $root.Current.NativeWindowHandle) { continue }
+                $cancelBrowse=$dialog.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Button)) | Where-Object { $_.Current.Name -match '^取消|Cancel' -and $_.Current.IsEnabled } | Select-Object -First 1
+                if($cancelBrowse) { $cancelBrowse.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); $browseClosed=$true; break }
+            }
+            Assert $browseClosed 'Browse folder dialog did not open and cancel normally'
+            if($Choose) { $value.SetValue($Choose); Assert ($value.Current.Value -eq $Choose) 'Manual directory input was not accepted' }
             $visited=$true
         }
         $accept=@($controls | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::RadioButton -and $_.Current.Name -match '我接受|I accept' -and -not $_.Current.IsOffscreen })
@@ -147,6 +180,8 @@ try {
     WizardDirectory $default (Join-Path $ChecksDirectory '界面输入 空格/百川汇')
     $null=RunSetup $InstallerPath 'default-install' @('/TASKS=startmenuicon')
     CheckRegistration $default $false; StartAndClose $default; Record 'fresh default directory: install, startup, shortcut and uninstall registration'
+    $null=RunSetup $InstallerPath 'default-reinstall'
+    CheckRegistration $default $false; Record 'upgrade preserves previously disabled desktop shortcut'
     Uninstall $default 'default-uninstall'; Record 'default uninstall preserves all metadata, avatars and nested sessions'
 
     $custom=Join-Path $ChecksDirectory '自定义安装 目录/百川汇 App'
