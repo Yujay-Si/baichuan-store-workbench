@@ -45,13 +45,19 @@ OutputBaseFilename=Baichuan-Store-Workbench-{#AppVersion}-{#Runtime}-Setup
 SetupIconFile={#SourceRoot}\src\StoreWorkbench\Assets\Brand\StoreWorkbench.ico
 UninstallDisplayIcon={app}\百川汇.exe
 LicenseFile={#SourceRoot}\LICENSE
+#ifdef InstallerValidation
+Compression=lzma2/fast
+SolidCompression=no
+#else
 Compression=lzma2
 SolidCompression=yes
+#endif
 WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
 DisableWelcomePage=no
 DisableDirPage=no
+AppendDefaultDirName=no
 UsePreviousAppDir=yes
 UsePreviousTasks=yes
 UsePreviousGroup=yes

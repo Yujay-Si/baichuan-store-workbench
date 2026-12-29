@@ -19,6 +19,21 @@ foreach ($path in @($key,$data,$desktopLink,$startLink)) {
     if (Test-Path -LiteralPath $path) { throw "Refusing to change pre-existing state: $path" }
 }
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+Add-Type @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class InstallerUi {
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string text);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder text, int count);
+    public static string Text(IntPtr h) { var text=new StringBuilder(32768); GetWindowText(h,text,text.Capacity); return text.ToString(); }
+}
+'@
+function ClickWizardControl($Control) {
+    # Inno's TNewButton is exposed as a UIA Pane; use its native button message asynchronously.
+    Assert ([InstallerUi]::PostMessage([IntPtr]$Control.Current.NativeWindowHandle,0xF5,[IntPtr]::Zero,[IntPtr]::Zero)) 'Cannot click wizard control'
+}
 $report = [ordered]@{ verified = $false; cases = @(); os = [Environment]::OSVersion.Version.ToString(); not_verified = @('Power loss','Disconnected network drives','Real merchant logins') }
 function Assert($Condition,[string]$Message) { if (-not $Condition) { throw $Message } }
 function Record([string]$Name) { $report.cases += $Name; Write-Output "PASS $Name" }
@@ -117,49 +132,54 @@ function WizardDirectory([string]$ExpectedDefault,[string]$Choose) {
     do {
         Start-Sleep -Milliseconds 200; $p.Refresh()
         if($p.HasExited) { break }
-        if($p.MainWindowHandle -eq 0) { continue }
-        $root=[Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+        $uiProcess=$p
+        if($uiProcess.MainWindowHandle -eq 0) {
+            $uiProcess=Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id)" | ForEach-Object { Get-Process -Id $_.ProcessId } | Where-Object MainWindowHandle -NE 0 | Select-Object -First 1
+        }
+        if(-not $uiProcess -or $uiProcess.MainWindowHandle -eq 0) { continue }
+        $root=[Windows.Automation.AutomationElement]::FromHandle($uiProcess.MainWindowHandle)
         $controls=$root.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
-        $buttons=@($controls | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and -not $_.Current.IsOffscreen })
+        $buttons=@($controls | Where-Object { $_.Current.ClassName -match 'Button$' -and -not $_.Current.IsOffscreen })
         $browse=@($buttons | Where-Object { $_.Current.Name -match '浏览|Browse' })
+        if($browse.Count -gt 0 -and -not $browse[0].Current.IsEnabled) { continue }
         if($browse.Count -gt 0 -and -not $visited) {
-            $edit=@($controls | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::Edit -and -not $_.Current.IsOffscreen })[0]
-            $value=$edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
-            Assert ($value.Current.Value.TrimEnd('\') -eq $ExpectedDefault.TrimEnd('\')) 'Wizard default directory changed'
+            $edit=@($controls | Where-Object { $_.Current.ClassName -match 'Edit$' -and -not $_.Current.IsOffscreen })[0]
+            Assert ([InstallerUi]::Text([IntPtr]$edit.Current.NativeWindowHandle).TrimEnd('\') -eq $ExpectedDefault.TrimEnd('\')) 'Wizard default directory changed'
             Assert ($browse[0].Current.IsEnabled) 'Browse control disabled for fresh installation'
-            $browse[0].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            ClickWizardControl $browse[0]
             Start-Sleep -Milliseconds 200
-            $dialogs=[Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$p.Id))
+            $dialogs=[Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$uiProcess.Id))
             $browseClosed=$false
             foreach($dialog in $dialogs) {
                 if($dialog.Current.NativeWindowHandle -eq $root.Current.NativeWindowHandle) { continue }
-                $cancelBrowse=$dialog.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Button)) | Where-Object { $_.Current.Name -match '^取消|Cancel' -and $_.Current.IsEnabled } | Select-Object -First 1
-                if($cancelBrowse) { $cancelBrowse.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); $browseClosed=$true; break }
+                $cancelBrowse=$dialog.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.ClassName -match 'Button$' -and $_.Current.Name -match '^取消|Cancel' -and $_.Current.IsEnabled } | Select-Object -First 1
+                if($cancelBrowse) { ClickWizardControl $cancelBrowse; $browseClosed=$true; break }
             }
             Assert $browseClosed 'Browse folder dialog did not open and cancel normally'
-            if($Choose) { $value.SetValue($Choose); Assert ($value.Current.Value -eq $Choose) 'Manual directory input was not accepted' }
+            if($Choose) {
+                [InstallerUi]::SendMessage([IntPtr]$edit.Current.NativeWindowHandle,0xC,[IntPtr]::Zero,$Choose) | Out-Null
+                Assert ([InstallerUi]::Text([IntPtr]$edit.Current.NativeWindowHandle) -eq $Choose) 'Manual directory input was not accepted'
+            }
             $visited=$true
         }
-        $accept=@($controls | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::RadioButton -and $_.Current.Name -match '我接受|I accept' -and -not $_.Current.IsOffscreen })
+        $accept=@($controls | Where-Object { $_.Current.ClassName -match 'RadioButton$' -and $_.Current.Name -match '我接受|我同意|I accept' -and -not $_.Current.IsOffscreen })
         foreach($radio in $accept) {
-            $pattern=$null
-            if($radio.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern,[ref]$pattern)) { $pattern.Select() }
-            elseif($radio.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)) { $pattern.Invoke() }
+            ClickWizardControl $radio
         }
         # Do not install from this UI probe; silent matrix below runs the complete payload.
         if($visited) {
             $cancel=@($buttons | Where-Object { $_.Current.Name -match '^取消|Cancel' })[0]
-            $cancel.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            ClickWizardControl $cancel
             Start-Sleep -Milliseconds 200
-            $dialogs=[Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$p.Id))
+            $dialogs=[Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$uiProcess.Id))
             foreach($dialog in $dialogs) {
-                $yes=$dialog.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Button)) | Where-Object { $_.Current.Name -match '是|Yes' } | Select-Object -First 1
-                if($yes) { $yes.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); break }
+                $yes=$dialog.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.ClassName -match 'Button$' -and $_.Current.Name -match '是|Yes' -and $_.Current.IsEnabled } | Select-Object -First 1
+                if($yes) { ClickWizardControl $yes; break }
             }
             break
         }
         $next=$buttons | Where-Object { $_.Current.Name -match '下一步|Next' -and $_.Current.IsEnabled } | Select-Object -First 1
-        if($next) { $next.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+        if($next) { ClickWizardControl $next }
     } until((Get-Date) -gt $deadline)
     Assert $visited 'Select destination page with editable path and Browse button was not shown'
     Assert ($p.WaitForExit(10000)) 'Wizard probe did not cancel normally'
@@ -223,12 +243,12 @@ try {
     Record 'invalid/root/data-overlap paths rejected without deleting data'
     # Create a small isolated volume; the normal payload cannot fit.
     $vhd=Join-Path $ChecksDirectory 'small.vhd'; $diskScript=Join-Path $ChecksDirectory 'diskpart.txt'
-    @('create vdisk file="'+$vhd+'" maximum=64 type=expandable','select vdisk file="'+$vhd+'"','attach vdisk','create partition primary','format fs=ntfs quick','assign letter=Z') | Set-Content -LiteralPath $diskScript -Encoding ascii
+    @(('create vdisk file="'+$vhd+'" maximum=64 type=expandable'),('select vdisk file="'+$vhd+'"'),'attach vdisk','create partition primary','format fs=ntfs quick','assign letter=Z') | Set-Content -LiteralPath $diskScript -Encoding ascii
     $disk=Start-Process diskpart.exe -ArgumentList @('/s',('"'+$diskScript+'"')) -WindowStyle Hidden -Wait -PassThru
     Assert (Test-Path Z:\) 'Small test volume not mounted'
     try { $null=RunSetup $InstallerPath 'disk-space' @('/DIR="Z:\Baichuan"') $false }
     finally {
-        @('select vdisk file="'+$vhd+'"','detach vdisk') | Set-Content -LiteralPath $diskScript -Encoding ascii
+        @(('select vdisk file="'+$vhd+'"'),'detach vdisk') | Set-Content -LiteralPath $diskScript -Encoding ascii
         Start-Process diskpart.exe -ArgumentList @('/s',('"'+$diskScript+'"')) -WindowStyle Hidden -Wait | Out-Null
     }
     Record 'insufficient disk space rejected before installation'

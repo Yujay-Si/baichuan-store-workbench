@@ -27,7 +27,7 @@ jobs:
       - name: Prepare compiler and build a disposable payload
         run: |
           ./scripts/prepare-windows-build-tools.ps1
-          ./scripts/build-release.ps1 -Runtime win-x64 -SourceRoot (Join-Path $PWD 'work/product') -OutputDirectory (Join-Path $PWD 'artifacts/location')
+          ./scripts/build-release.ps1 -Runtime win-x64 -SourceRoot (Join-Path $PWD 'work/product') -OutputDirectory (Join-Path $PWD 'artifacts/location') -InstallerValidation
       - name: Compile upgrade and injected failure fixtures
         run: |
           $compiler = Join-Path $env:LOCALAPPDATA 'Programs/Inno Setup 6/ISCC.exe'
@@ -35,7 +35,7 @@ jobs:
           $bytes = (Get-ChildItem $payload -File -Recurse | Measure-Object Length -Sum).Sum
           $bootstrap = Join-Path $PWD 'work/release-v0.1.0/tools/MicrosoftEdgeWebview2Setup.exe'
           foreach ($version in @('0.1.1','0.1.2')) {
-            $defines = @('/Qp',"/DAppVersion=$version",'/DRuntime=win-x64',"/DSourceRoot=$PWD/work/product","/DPublishDir=$payload","/DReleaseDir=$PWD/artifacts/location","/DWebViewBootstrapper=$bootstrap","/DPayloadBytes=$bytes")
+            $defines = @('/Qp','/DInstallerValidation',"/DAppVersion=$version",'/DRuntime=win-x64',"/DSourceRoot=$PWD/work/product","/DPublishDir=$payload","/DReleaseDir=$PWD/artifacts/location","/DWebViewBootstrapper=$bootstrap","/DPayloadBytes=$bytes")
             if ($version -eq '0.1.2') { $defines += '/DInstallerTestFailure' }
             & $compiler @defines installer/baichuan-store-workbench.iss
             if ($LASTEXITCODE -ne 0) { throw 'Fixture compilation failed' }
