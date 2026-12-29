@@ -23,16 +23,30 @@ Add-Type @'
 using System;
 using System.Text;
 using System.Runtime.InteropServices;
+using System.Collections.Generic;
 public static class InstallerUi {
+    private delegate bool Callback(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(Callback callback, IntPtr l);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string text);
+    [DllImport("user32.dll", EntryPoint="SendMessageW")] public static extern IntPtr SendMessageValue(IntPtr h, uint m, IntPtr w, IntPtr l);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder text, int count);
     public static string Text(IntPtr h) { var text=new StringBuilder(32768); GetWindowText(h,text,text.Capacity); return text.ToString(); }
+    public static IntPtr[] Windows(int process) {
+        var windows=new List<IntPtr>();
+        EnumWindows((h,l)=>{uint p; GetWindowThreadProcessId(h,out p); if(p==process && IsWindowVisible(h)) windows.Add(h); return true;},IntPtr.Zero);
+        return windows.ToArray();
+    }
 }
 '@
 function ClickWizardControl($Control) {
     # Inno's TNewButton is exposed as a UIA Pane; use its native button message asynchronously.
     Assert ([InstallerUi]::PostMessage([IntPtr]$Control.Current.NativeWindowHandle,0xF5,[IntPtr]::Zero,[IntPtr]::Zero)) 'Cannot click wizard control'
+}
+function FindWizardWindows([int]$ProcessId) {
+    foreach($handle in [InstallerUi]::Windows($ProcessId)) { [Windows.Automation.AutomationElement]::FromHandle($handle) }
 }
 $report = [ordered]@{ verified = $false; cases = @(); os = [Environment]::OSVersion.Version.ToString(); not_verified = @('Power loss','Disconnected network drives','Real merchant logins') }
 function Assert($Condition,[string]$Message) { if (-not $Condition) { throw $Message } }
@@ -129,6 +143,7 @@ function WizardDirectory([string]$ExpectedDefault,[string]$Choose) {
     $p=Start-Process -FilePath $InstallerPath -ArgumentList @('/SP-','/NORESTART',('/LOG="'+(Join-Path $ChecksDirectory 'wizard.log')+'"')) -PassThru
     $deadline=(Get-Date).AddSeconds(60)
     $visited=$false
+    $licenseVerified=$false
     do {
         Start-Sleep -Milliseconds 200; $p.Refresh()
         if($p.HasExited) { break }
@@ -146,14 +161,35 @@ function WizardDirectory([string]$ExpectedDefault,[string]$Choose) {
             $edit=@($controls | Where-Object { $_.Current.ClassName -match 'Edit$' -and -not $_.Current.IsOffscreen })[0]
             Assert ([InstallerUi]::Text([IntPtr]$edit.Current.NativeWindowHandle).TrimEnd('\') -eq $ExpectedDefault.TrimEnd('\')) 'Wizard default directory changed'
             Assert ($browse[0].Current.IsEnabled) 'Browse control disabled for fresh installation'
+            [InstallerUi]::SendMessage([IntPtr]$edit.Current.NativeWindowHandle,0xC,[IntPtr]::Zero,$ChecksDirectory) | Out-Null
             ClickWizardControl $browse[0]
-            Start-Sleep -Milliseconds 200
-            $dialogs=[Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$uiProcess.Id))
+            Start-Sleep -Milliseconds 500
+            $dialogs=@(FindWizardWindows $uiProcess.Id)
             $browseClosed=$false
             foreach($dialog in $dialogs) {
                 if($dialog.Current.NativeWindowHandle -eq $root.Current.NativeWindowHandle) { continue }
-                $cancelBrowse=$dialog.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.ClassName -match 'Button$' -and $_.Current.Name -match '^取消|Cancel' -and $_.Current.IsEnabled } | Select-Object -First 1
-                if($cancelBrowse) { ClickWizardControl $cancelBrowse; $browseClosed=$true; break }
+                $folderControls=$dialog.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
+                $newFolder=$folderControls | Where-Object { $_.Current.ClassName -match 'Button$' -and $_.Current.Name -match '新建文件夹|New folder|Make New Folder' -and -not $_.Current.IsOffscreen } | Select-Object -First 1
+                if(-not $newFolder) { continue }
+                Assert $newFolder.Current.IsEnabled 'New folder button disabled for selected directory'
+                ClickWizardControl $newFolder
+                Start-Sleep -Milliseconds 300
+                $created=Join-Path $ChecksDirectory 'BaichuanStoreWorkbench'
+                $tree=$folderControls | Where-Object { $_.Current.ClassName -match 'FolderTreeView' } | Select-Object -First 1
+                if($tree) {
+                    # Commit the native tree's inline folder-name editor (TVM_ENDEDITLABELNOW).
+                    [InstallerUi]::SendMessageValue([IntPtr]$tree.Current.NativeWindowHandle,0x1116,[IntPtr]::Zero,[IntPtr]::Zero) | Out-Null
+                    Start-Sleep -Milliseconds 200
+                }
+                Assert (Test-Path -LiteralPath $created -PathType Container) 'New folder was not created under the selected directory'
+                $ok=$folderControls | Where-Object { $_.Current.ClassName -match 'Button$' -and $_.Current.Name -match '确定|OK' -and $_.Current.IsEnabled } | Select-Object -First 1
+                Assert ($null -ne $ok) 'Folder selection confirmation button missing'
+                ClickWizardControl $ok
+                Start-Sleep -Milliseconds 200
+                Assert ([InstallerUi]::Text([IntPtr]$edit.Current.NativeWindowHandle).TrimEnd('\') -eq $created.TrimEnd('\')) 'Created folder was not selected as install location'
+                $browseClosed=$true
+                Record 'browse: create a folder in selected directory and use it as the install location'
+                break
             }
             Assert $browseClosed 'Browse folder dialog did not open and cancel normally'
             if($Choose) {
@@ -164,6 +200,20 @@ function WizardDirectory([string]$ExpectedDefault,[string]$Choose) {
         }
         $accept=@($controls | Where-Object { $_.Current.ClassName -match 'RadioButton$' -and $_.Current.Name -match '我接受|我同意|I accept' -and -not $_.Current.IsOffscreen })
         foreach($radio in $accept) {
+            if(-not $licenseVerified) {
+                Assert ([InstallerUi]::SendMessageValue([IntPtr]$radio.Current.NativeWindowHandle,0xF0,[IntPtr]::Zero,[IntPtr]::Zero).ToInt64() -eq 1) 'Agreement is not selected by default'
+                $disagree=$controls | Where-Object { $_.Current.ClassName -match 'RadioButton$' -and $_.Current.Name -match '我不同意|I do not accept' -and -not $_.Current.IsOffscreen } | Select-Object -First 1
+                Assert ($null -ne $disagree) 'Disagree option missing'
+                ClickWizardControl $disagree
+                Start-Sleep -Milliseconds 100
+                $nextLicense=$buttons | Where-Object { $_.Current.Name -match '下一步|Next' } | Select-Object -First 1
+                Assert (-not $nextLicense.Current.IsEnabled) 'Disagree must prevent proceeding'
+                ClickWizardControl $radio
+                Start-Sleep -Milliseconds 100
+                Assert $nextLicense.Current.IsEnabled 'Agreement must enable Next'
+                $licenseVerified=$true
+                Record 'license: agreement selected by default; disagreement still prevents proceeding'
+            }
             ClickWizardControl $radio
         }
         # Do not install from this UI probe; silent matrix below runs the complete payload.
@@ -171,7 +221,7 @@ function WizardDirectory([string]$ExpectedDefault,[string]$Choose) {
             $cancel=@($buttons | Where-Object { $_.Current.Name -match '^取消|Cancel' })[0]
             ClickWizardControl $cancel
             Start-Sleep -Milliseconds 200
-            $dialogs=[Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$uiProcess.Id))
+            $dialogs=@(FindWizardWindows $uiProcess.Id)
             foreach($dialog in $dialogs) {
                 $yes=$dialog.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.ClassName -match 'Button$' -and $_.Current.Name -match '是|Yes' -and $_.Current.IsEnabled } | Select-Object -First 1
                 if($yes) { ClickWizardControl $yes; break }

@@ -47,6 +47,7 @@ end;
 
 procedure InitializeWizard;
 begin
+  WizardForm.LicenseAcceptedRadio.Checked := True;
   ExistingInstallDir := ReadExistingDirectory;
   if ExistingInstallDir <> '' then
   begin
