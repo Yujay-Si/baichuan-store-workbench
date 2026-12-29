@@ -9,6 +9,31 @@ var
   ExistingInstallDir, BackupDir, InstallDir: String;
   SnapshotComplete, InstallationComplete: Boolean;
   HadDesktopLink, HadStartLink: Boolean;
+  OriginalDirectoryBrowse: TNotifyEvent;
+
+function CheckInstallLocation: String; forward;
+
+procedure BrowseInstallDirectory(Sender: TObject);
+var
+  Before, Selected, Error: String;
+begin
+  Before := WizardForm.DirEdit.Text;
+  OriginalDirectoryBrowse(Sender);
+  Selected := WizardForm.DirEdit.Text;
+  { The native tree creates a proposed node. Materialize it only after OK,
+    with the same protection checks as installation, never when Browse is cancelled. }
+  if (CompareText(Before, Selected) <> 0) and not DirExists(Selected) then
+  begin
+    Error := CheckInstallLocation;
+    if Error = '' then
+      if not ForceDirectories(Selected) then Error := '无法创建所选文件夹，请检查权限或选择其他位置。';
+    if Error <> '' then
+    begin
+      SuppressibleMsgBox(Error, mbError, MB_OK, IDOK);
+      WizardForm.DirEdit.Text := Before;
+    end;
+  end;
+end;
 
 function GetFileAttributesW(Name: String): LongWord;
   external 'GetFileAttributesW@kernel32.dll stdcall';
@@ -48,6 +73,8 @@ end;
 procedure InitializeWizard;
 begin
   WizardForm.LicenseAcceptedRadio.Checked := True;
+  OriginalDirectoryBrowse := WizardForm.DirBrowseButton.OnClick;
+  WizardForm.DirBrowseButton.OnClick := @BrowseInstallDirectory;
   ExistingInstallDir := ReadExistingDirectory;
   if ExistingInstallDir <> '' then
   begin

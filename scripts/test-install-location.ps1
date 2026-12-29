@@ -181,11 +181,11 @@ function WizardDirectory([string]$ExpectedDefault,[string]$Choose) {
                     [InstallerUi]::SendMessageValue([IntPtr]$tree.Current.NativeWindowHandle,0x1116,[IntPtr]::Zero,[IntPtr]::Zero) | Out-Null
                     Start-Sleep -Milliseconds 200
                 }
-                Assert (Test-Path -LiteralPath $created -PathType Container) 'New folder was not created under the selected directory'
                 $ok=$folderControls | Where-Object { $_.Current.ClassName -match 'Button$' -and $_.Current.Name -match '确定|OK' -and $_.Current.IsEnabled } | Select-Object -First 1
                 Assert ($null -ne $ok) 'Folder selection confirmation button missing'
                 ClickWizardControl $ok
                 Start-Sleep -Milliseconds 200
+                Assert (Test-Path -LiteralPath $created -PathType Container) 'New folder was not created under the selected directory after confirmation'
                 Assert ([InstallerUi]::Text([IntPtr]$edit.Current.NativeWindowHandle).TrimEnd('\') -eq $created.TrimEnd('\')) 'Created folder was not selected as install location'
                 $browseClosed=$true
                 Record 'browse: create a folder in selected directory and use it as the install location'
