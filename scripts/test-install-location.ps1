@@ -33,7 +33,8 @@ public static class InstallerUi {
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string text);
     [DllImport("user32.dll", EntryPoint="SendMessageW")] public static extern IntPtr SendMessageValue(IntPtr h, uint m, IntPtr w, IntPtr l);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder text, int count);
-    public static string Text(IntPtr h) { var text=new StringBuilder(32768); GetWindowText(h,text,text.Capacity); return text.ToString(); }
+    [DllImport("user32.dll", EntryPoint="SendMessageW", CharSet=CharSet.Unicode)] private static extern IntPtr ReadText(IntPtr h, uint m, IntPtr capacity, StringBuilder text);
+    public static string Text(IntPtr h) { var text=new StringBuilder(32768); ReadText(h,0xD,(IntPtr)text.Capacity,text); return text.ToString(); }
     public static IntPtr[] Windows(int process) {
         var windows=new List<IntPtr>();
         EnumWindows((h,l)=>{uint p; GetWindowThreadProcessId(h,out p); if(p==process && IsWindowVisible(h)) windows.Add(h); return true;},IntPtr.Zero);
@@ -174,19 +175,25 @@ function WizardDirectory([string]$ExpectedDefault,[string]$Choose) {
                 Assert $newFolder.Current.IsEnabled 'New folder button disabled for selected directory'
                 ClickWizardControl $newFolder
                 Start-Sleep -Milliseconds 300
-                $created=Join-Path $ChecksDirectory 'BaichuanStoreWorkbench'
+                $browseEdit=$folderControls | Where-Object { $_.Current.ClassName -match 'PathEdit$' } | Select-Object -First 1
                 $tree=$folderControls | Where-Object { $_.Current.ClassName -match 'FolderTreeView' } | Select-Object -First 1
                 if($tree) {
                     # Commit the native tree's inline folder-name editor (TVM_ENDEDITLABELNOW).
                     [InstallerUi]::SendMessageValue([IntPtr]$tree.Current.NativeWindowHandle,0x1116,[IntPtr]::Zero,[IntPtr]::Zero) | Out-Null
                     Start-Sleep -Milliseconds 200
                 }
+                $created=[InstallerUi]::Text([IntPtr]$browseEdit.Current.NativeWindowHandle)
+                Assert ([IO.Path]::GetDirectoryName($created).TrimEnd('\') -eq $ChecksDirectory.TrimEnd('\')) "New folder was not proposed under the selected parent directory: $created"
                 $ok=$folderControls | Where-Object { $_.Current.ClassName -match 'Button$' -and $_.Current.Name -match '确定|OK' -and $_.Current.IsEnabled } | Select-Object -First 1
                 Assert ($null -ne $ok) 'Folder selection confirmation button missing'
                 ClickWizardControl $ok
-                Start-Sleep -Milliseconds 200
+                $selectionDeadline=(Get-Date).AddSeconds(5)
+                do {
+                    Start-Sleep -Milliseconds 100
+                    $selected=[InstallerUi]::Text([IntPtr]$edit.Current.NativeWindowHandle)
+                } until($selected.TrimEnd('\') -eq $created.TrimEnd('\') -or (Get-Date) -gt $selectionDeadline)
                 Assert (Test-Path -LiteralPath $created -PathType Container) 'New folder was not created under the selected directory after confirmation'
-                Assert ([InstallerUi]::Text([IntPtr]$edit.Current.NativeWindowHandle).TrimEnd('\') -eq $created.TrimEnd('\')) 'Created folder was not selected as install location'
+                Assert ($selected.TrimEnd('\') -eq $created.TrimEnd('\')) "Created folder was not selected as install location: actual=$selected expected=$created"
                 $browseClosed=$true
                 Record 'browse: create a folder in selected directory and use it as the install location'
                 break
