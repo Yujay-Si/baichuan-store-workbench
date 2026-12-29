@@ -41,22 +41,30 @@ function GetFileAttributesW(Name: String): LongWord;
 function GetTempFileNameW(Path, Prefix: String; Unique: LongWord; Buffer: String): LongWord;
   external 'GetTempFileNameW@kernel32.dll stdcall';
 
+function WideLength(Value: String): Integer;
+  external 'lstrlenW@kernel32.dll stdcall';
+
+function CompareOrdinal(Left: String; LeftLength: Integer; Right: String; RightLength, IgnoreCase: Integer): Integer;
+  external 'CompareStringOrdinal@kernel32.dll stdcall';
+
 function NewProbeFile(Directory: String): String;
 begin
   Result := StringOfChar(#0, 32768);
   if GetTempFileNameW(Directory, 'bch', 0, Result) = 0 then Result := ''
-  else SetLength(Result, Pos(#0, Result) - 1);
+  else SetLength(Result, WideLength(Result));
 end;
 
 function NormalPath(Value: String): String;
 begin
-  Result := RemoveBackslashUnlessRoot(ExpandFileName(Trim(Value)));
+  Result := RemoveBackslashUnlessRoot(ExpandFileName(Value));
 end;
 
 function WithinPath(Path, Parent: String): Boolean;
 begin
-  Result := Pos(Uppercase(AddBackslash(NormalPath(Parent))),
-    Uppercase(AddBackslash(NormalPath(Path)))) = 1;
+  Parent := AddBackslash(NormalPath(Parent));
+  Path := AddBackslash(NormalPath(Path));
+  Result := (WideLength(Path) >= WideLength(Parent)) and
+    (CompareOrdinal(Parent, WideLength(Parent), Path, WideLength(Parent), 1) = 2);
 end;
 
 function ReadExistingDirectory: String;
@@ -135,7 +143,7 @@ var
 begin
   Result := '';
   if ExistingInstallDir <> '' then WizardForm.DirEdit.Text := ExistingInstallDir;
-  Target := Trim(WizardDirValue);
+  Target := WizardDirValue;
   if (Length(Target) < 4) or (Target[2] <> ':') or (Target[3] <> '\') then
   begin
     Result := '请选择本机磁盘上的完整文件夹路径，例如 D:\应用\百川汇。不能安装到磁盘根目录。';
@@ -144,6 +152,7 @@ begin
   { Inno's destination page performs Unicode-aware invalid-character validation.
     Do not rescan Unicode path components through Pascal Script's character coercions. }
   Target := NormalPath(Target);
+  Log('Validating install directory: ' + Target);
   if Length(Target) <= 3 then
   begin
     Result := '不能安装到磁盘根目录，请选择独立的程序文件夹。';
@@ -160,7 +169,7 @@ begin
   while Length(Parent) > 3 do
   begin
     ItemName := ExtractFileName(Parent);
-    if (ItemName <> Trim(ItemName)) or (Copy(ItemName, Length(ItemName), 1) = '.') then
+    if (CompareStr(ItemName, TrimRight(ItemName)) <> 0) or (ExtractFileExt(ItemName) = '.') then
     begin
       Result := '文件夹名称不能以空格或句点结尾，请返回修改路径。';
       Exit;
