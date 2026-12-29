@@ -132,7 +132,6 @@ function CheckInstallLocation: String;
 var
   Target, DataDir, Parent, Anchor, Probe, ItemName: String;
   FreeBytes, TotalBytes, RequiredBytes: Int64;
-  Index: Integer;
 begin
   Result := '';
   if ExistingInstallDir <> '' then WizardForm.DirEdit.Text := ExistingInstallDir;
@@ -142,15 +141,8 @@ begin
     Result := '请选择本机磁盘上的完整文件夹路径，例如 D:\应用\百川汇。不能安装到磁盘根目录。';
     Exit;
   end;
-  for Index := 1 to Length(Target) do
-    { Pascal Script's Char coercion depends on the host ANSI codepage.
-      Keep each character as a Unicode string so Chinese paths also work on English Windows. }
-    if (Pos(Copy(Target, Index, 1), '*?"<>|') <> 0) or
-       ((Copy(Target, Index, 1) = ':') and (Index <> 2)) then
-    begin
-      Result := '安装路径含有无效字符，请返回重新选择文件夹。';
-      Exit;
-    end;
+  { Inno's destination page performs Unicode-aware invalid-character validation.
+    Do not rescan Unicode path components through Pascal Script's character coercions. }
   Target := NormalPath(Target);
   if Length(Target) <= 3 then
   begin
@@ -218,7 +210,7 @@ begin
   end;
   if not ForceDirectories(Target) then
   begin
-    Result := '无法创建安装目录，请返回选择有写入权限的文件夹。';
+    Result := '无法创建安装目录：路径无效或没有写入权限，请返回修改路径或选择其他文件夹。';
     Exit;
   end;
   Probe := NewProbeFile(Target);
