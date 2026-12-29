@@ -34,6 +34,8 @@ public static class InstallerUi {
     [DllImport("user32.dll", EntryPoint="SendMessageW")] public static extern IntPtr SendMessageValue(IntPtr h, uint m, IntPtr w, IntPtr l);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder text, int count);
     [DllImport("user32.dll", EntryPoint="SendMessageW", CharSet=CharSet.Unicode)] private static extern IntPtr ReadText(IntPtr h, uint m, IntPtr capacity, StringBuilder text);
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] private static extern uint GetLongPathName(string path, StringBuilder result, int size);
+    public static string LongPath(string path) { var text=new StringBuilder(32768); if(GetLongPathName(path,text,text.Capacity)==0) throw new System.ComponentModel.Win32Exception(); return text.ToString(); }
     public static string Text(IntPtr h) { var text=new StringBuilder(32768); ReadText(h,0xD,(IntPtr)text.Capacity,text); return text.ToString(); }
     public static IntPtr[] Windows(int process) {
         var windows=new List<IntPtr>();
@@ -105,11 +107,20 @@ namespace Baichuan.Release {
     }
     return [Baichuan.Release.ShortcutInspector]::Read($Path)
 }
+function GetRegisteredUninstaller {
+    $command=(Get-ItemProperty -LiteralPath $key).UninstallString
+    if($command -match '^"([^"]+\.exe)"') { $path=$Matches[1] }
+    elseif($command -match '^(.+?\.exe)(?:\s|$)') { $path=$Matches[1] }
+    else { throw "Cannot parse registered uninstaller: $command" }
+    Assert (Test-Path -LiteralPath $path) "Registered uninstaller does not exist: $path"
+    return [InstallerUi]::LongPath($path)
+}
 function CheckRegistration([string]$Root,[bool]$Desktop=$true) {
     $entry=Get-ItemProperty -LiteralPath $key
     Assert ($entry.'Inno Setup: App Path'.TrimEnd('\') -eq $Root.TrimEnd('\')) 'Registered install location mismatch'
-    Assert ($entry.UninstallString -match [regex]::Escape((Join-Path $Root 'unins000.exe'))) 'Uninstall entry mismatch'
-    Assert (Test-Path -LiteralPath (Join-Path $Root 'unins000.exe')) 'Uninstaller not installed under selected directory'
+    $uninstaller=GetRegisteredUninstaller
+    Assert ([IO.Path]::GetDirectoryName($uninstaller).TrimEnd('\') -eq $Root.TrimEnd('\')) "Uninstall directory mismatch: actual=$uninstaller expected=$Root"
+    Assert ([IO.Path]::GetFileName($uninstaller) -match '^unins\d+\.exe$') "Unexpected uninstall filename: $uninstaller"
     $shell=New-Object -ComObject WScript.Shell
     foreach($link in @($startLink)+$(if($Desktop){@($desktopLink)}else{@()})) {
         Assert (Test-Path -LiteralPath $link) "Missing shortcut $link"
@@ -131,11 +142,13 @@ function StartAndClose([string]$Root) {
     AssertData
 }
 function Uninstall([string]$Root,[string]$Name) {
-    $null=RunSetup (Join-Path $Root 'unins000.exe') $Name
+    $uninstaller=GetRegisteredUninstaller
+    $null=RunSetup $uninstaller $Name
     $deadline=(Get-Date).AddSeconds(30)
-    while((Test-Path -LiteralPath $key) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+    while(((Test-Path -LiteralPath $key) -or (Test-Path -LiteralPath $uninstaller)) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
     Assert (-not (Test-Path -LiteralPath $key)) 'Uninstall registration left behind'
     Assert (-not (Test-Path -LiteralPath (Join-Path $Root '百川汇.exe'))) 'Application left after uninstall'
+    Assert (-not (Test-Path -LiteralPath $uninstaller)) 'Uninstaller did not finish removing itself'
     Assert (-not (Test-Path -LiteralPath $desktopLink)) 'Desktop shortcut left after uninstall'
     Assert (-not (Test-Path -LiteralPath $startLink)) 'Start menu shortcut left after uninstall'
     AssertData
@@ -269,10 +282,13 @@ try {
     # Install the unchanged published v0.1.0 in a custom path, then upgrade with a conflicting /DIR.
     $null=RunSetup $LegacyInstallerPath 'legacy-install' @(('/DIR="'+$custom+'"'),'/TASKS=desktopicon')
     CheckRegistration $custom; StartAndClose $custom
+    $legacyUninstaller=GetRegisteredUninstaller
     $wrong=Join-Path $ChecksDirectory 'must-not-create-second-install'
     $null=RunSetup $InstallerPath 'upgrade' @(('/DIR="'+$wrong+'"'))
     Assert (-not (Test-Path -LiteralPath (Join-Path $wrong '百川汇.exe'))) 'Upgrade created a second application'
-    CheckRegistration $custom; StartAndClose $custom; Record 'published v0.1.0 custom-dir upgrade retains original directory, both shortcuts and uninstall entry'
+    CheckRegistration $custom
+    Assert ((GetRegisteredUninstaller) -eq $legacyUninstaller) 'Upgrade replaced the existing uninstall entry with a second uninstaller'
+    StartAndClose $custom; Record 'published v0.1.0 custom-dir upgrade retains original directory, both shortcuts and uninstall entry'
     $beforeFiles=Fingerprint $custom
     $beforeRegistry=Get-ItemProperty -LiteralPath $key | Select-Object * -ExcludeProperty PSPath,PSParentPath,PSChildName,PSDrive,PSProvider | ConvertTo-Json -Compress
     $beforeDesktop=(Get-FileHash -LiteralPath $desktopLink).Hash; $beforeStart=(Get-FileHash -LiteralPath $startLink).Hash
