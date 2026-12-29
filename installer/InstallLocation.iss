@@ -304,12 +304,23 @@ begin
     SnapshotComplete := True;
     Log('Upgrade snapshot completed: ' + BackupDir);
   end;
-#ifdef InstallerTestFailure
-  if CurStep = ssPostInstall then
-    RaiseException('隔离测试：模拟安装失败，正在回滚并恢复原版本。');
-#endif
   if CurStep = ssDone then InstallationComplete := True;
 end;
+
+#ifdef InstallerTestFailure
+procedure InjectInstallFailure;
+begin
+  if CompareText(ExtractFileName(ExpandConstant(CurrentFilename)), '百川汇.dll') = 0 then
+  begin
+    { Test-only package: prove a partially replaced DLL is restored, not merely that
+      an untouched old installation survives a preflight failure. }
+    if not SaveStringToFile(ExpandConstant(CurrentFilename), 'injected incomplete file', False) then
+      RaiseException('隔离测试无法准备文件写入故障。');
+    Log('Injected failure after replacing application DLL.');
+    RaiseException('隔离测试：模拟文件写入失败，正在回滚并恢复原版本。');
+  end;
+end;
+#endif
 
 procedure RestoreLink(Path, Name: String; WasPresent: Boolean);
 begin

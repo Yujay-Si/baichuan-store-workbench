@@ -277,12 +277,13 @@ try {
     $beforeRegistry=Get-ItemProperty -LiteralPath $key | Select-Object * -ExcludeProperty PSPath,PSParentPath,PSChildName,PSDrive,PSProvider | ConvertTo-Json -Compress
     $beforeDesktop=(Get-FileHash -LiteralPath $desktopLink).Hash; $beforeStart=(Get-FileHash -LiteralPath $startLink).Hash
     $failureLog=RunSetup $FailureInstallerPath 'failed-upgrade' @() $false
+    Assert ((Get-Content -LiteralPath $failureLog -Raw) -match 'Injected failure after replacing application DLL') 'The file replacement failure was not exercised'
     Assert ((Get-Content -LiteralPath $failureLog -Raw) -match 'Previous installation restored after failed upgrade') 'Rollback restoration did not run'
     EqualState $beforeFiles (Fingerprint $custom) 'old installation after failed upgrade'
     $afterRegistry=Get-ItemProperty -LiteralPath $key | Select-Object * -ExcludeProperty PSPath,PSParentPath,PSChildName,PSDrive,PSProvider | ConvertTo-Json -Compress
     Assert ($beforeRegistry -eq $afterRegistry) 'Uninstall registration changed after failed upgrade'
     Assert ($beforeDesktop -eq (Get-FileHash -LiteralPath $desktopLink).Hash -and $beforeStart -eq (Get-FileHash -LiteralPath $startLink).Hash) 'Shortcuts changed after failed upgrade'
-    CheckRegistration $custom; StartAndClose $custom; Record 'injected post-install failure restores old files, shortcuts, registry and startup'
+    CheckRegistration $custom; StartAndClose $custom; Record 'injected file-copy failure restores old files, shortcuts, registry and startup'
     Uninstall $custom 'upgrade-uninstall'; Record 'upgraded app uninstall remains valid and preserves all user data'
 
     $blocked=Join-Path $ChecksDirectory 'blocked'; New-Item -ItemType Directory -Path $blocked -Force | Out-Null
