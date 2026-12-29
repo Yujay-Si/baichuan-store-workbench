@@ -153,7 +153,9 @@ try {
     if ((Get-FileHash -LiteralPath (Join-Path $smoke '百川汇.dll')).Hash -ne (Get-FileHash -LiteralPath (Join-Path $installRoot '百川汇.dll')).Hash) { throw 'Installed/tested DLL mismatch.' }
     $smokeExe = Join-Path $smoke 'SessionSmoke.exe'
     if ((Read-PeMachine $smokeExe) -ne $expectedMachine) { throw 'Smoke harness is not native.' }
-    foreach ($mode in @('write','read','picker','tabclose','shopactions','sidebar','avatars','chrome')) {
+    $modes = @('write','read','picker','tabclose','shopactions','sidebar','avatars','chrome')
+    if ([version]$report.installed_version -ge [version]'0.2.0') { $modes += @('splitter','updates') }
+    foreach ($mode in $modes) {
         $data = if ($mode -in @('write','read')) { Join-Path $ChecksDirectory 'sessions' } else { Join-Path $ChecksDirectory $mode }
         $stdout = Join-Path $ChecksDirectory "$mode.stdout.log"
         $stderr = Join-Path $ChecksDirectory "$mode.stderr.log"

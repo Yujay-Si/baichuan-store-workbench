@@ -39,4 +39,6 @@ GitHub Actions 工作流：[windows-release.yml](../.github/workflows/windows-re
 
 技术依据：[微软 WPF 概述](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/)、[GitHub 原生 ARM64 运行器](https://github.blog/changelog/2025-08-07-arm64-hosted-runners-for-public-repositories-are-now-generally-available/)、[Inno Setup 架构检查](https://jrsoftware.org/inno-setup/documentation/topic_setup_architecturesallowed.htm)。
 
-最终原生 CI：[运行 52347128245](https://github.com/Yujay-Si/baichuan-store-workbench/actions/runs/52347128245)。Windows x64（build 26100）和 Windows ARM64（build 26200）均通过；安装包和逐包校验值见 [v0.1.0 发布说明](releases/v0.1.0.md)。
+历史 v0.1.0 原生 CI：[运行 52347128245](https://github.com/Yujay-Si/baichuan-store-workbench/actions/runs/52347128245)。Windows x64（build 26100）和 Windows ARM64（build 26200）均通过；历史校验值见 [v0.1.0 发布说明](releases/v0.1.0.md)。
+
+v0.2.0 沿用同一原生矩阵，对每架构安装包实际安装、启动主窗口、运行会话 write/read、店铺选择、标签关闭、备注分组、侧栏、头像、菜单、分隔线及更新退出保存测试，再卸载核对资料保留；另外执行 13 组更新检查/下载故障测试。仅全部通过的包可发布，逐包 `verification.json`、`updater-verification.json`、`build-result.json` 和合并校验清单随 [v0.2.0 Release](https://github.com/Yujay-Si/baichuan-store-workbench/releases/tag/v0.2.0) 提供。

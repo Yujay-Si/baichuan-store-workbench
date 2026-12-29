@@ -207,6 +207,7 @@
                             <MenuItem Header="关闭当前页面" Click="CloseSelectedPage" Tag="page" />
                         </MenuItem>
                         <MenuItem Header="帮助">
+                            <MenuItem x:Name="CheckUpdatesMenu" Header="检查更新" Click="CheckUpdates" />
                             <MenuItem Header="使用说明" Click="ShowUsage" />
                             <MenuItem Header="关于百川汇" Click="ShowAbout" />
                         </MenuItem>
@@ -235,10 +236,11 @@
         </Border>
     <Grid Margin="8">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="SidebarColumn" Width="22*" MinWidth="234" MaxWidth="343" />
-            <ColumnDefinition Width="78*" />
+            <ColumnDefinition x:Name="SidebarColumn" Width="22*" MinWidth="234" />
+            <ColumnDefinition x:Name="SidebarDividerColumn" Width="8" />
+            <ColumnDefinition x:Name="WorkspaceColumn" Width="78*" MinWidth="440" />
         </Grid.ColumnDefinitions>
-        <DockPanel x:Name="StoreSidebar" Margin="0,0,8,0">
+        <DockPanel x:Name="StoreSidebar">
             <Border DockPanel.Dock="Top" Background="#282044" CornerRadius="10" Padding="12,13" Margin="0,0,0,8">
                 <DockPanel>
                     <Button x:Name="AddShopButton" DockPanel.Dock="Right" Content="＋ 店铺" Click="AddShop" Background="{StaticResource Accent}"
@@ -344,7 +346,28 @@
                 </DockPanel>
             </Border>
         </DockPanel>
-        <DockPanel Grid.Column="1">
+        <GridSplitter x:Name="SidebarSplitter" Grid.Column="1" HorizontalAlignment="Stretch"
+                      VerticalAlignment="Stretch" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                      ShowsPreview="False" Cursor="SizeWE" Focusable="True" KeyboardIncrement="10"
+                      ToolTip="左右拖动，调整店铺列表与后台区域大小" AutomationProperties.Name="调整店铺列表宽度">
+            <GridSplitter.Style>
+                <Style TargetType="GridSplitter">
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="GridSplitter">
+                        <Border Background="{TemplateBinding Background}">
+                            <Border x:Name="Divider" Width="2" Background="#48425E"
+                                    HorizontalAlignment="Center" CornerRadius="1" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Divider" Property="Background" Value="#A99AFA" /></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Divider" Property="Background" Value="#A99AFA" /></Trigger>
+                            <Trigger Property="IsDragging" Value="True"><Setter TargetName="Divider" Property="Background" Value="#A99AFA" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate></Setter.Value></Setter>
+                </Style>
+            </GridSplitter.Style>
+        </GridSplitter>
+        <DockPanel Grid.Column="2">
             <Border DockPanel.Dock="Top" Background="#252638" CornerRadius="10,10,0,0" Padding="10,8,10,7">
                 <DockPanel>
                     <TabControl x:Name="Pages" DockPanel.Dock="Top" Visibility="Collapsed" SelectionChanged="SwitchPage"

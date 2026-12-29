@@ -3,7 +3,9 @@ param(
     [string]$SourceRoot,
     [string]$OutputDirectory,
     [string]$DotnetPath,
-    [string]$InnoCompilerPath
+    [string]$InnoCompilerPath,
+    [switch]$InstallerValidation,
+    [string]$ExpectedTag
 )
 $ErrorActionPreference = 'Stop'
 $releaseRoot = Split-Path -Parent $PSScriptRoot
@@ -13,6 +15,7 @@ $releaseProject = Join-Path $SourceRoot 'src/StoreWorkbench/StoreWorkbench.cspro
 $platformTarget = if ($Runtime -eq 'win-arm64') { 'ARM64' } else { 'x64' }
 $releaseVersion = ([xml](Get-Content -LiteralPath $releaseProject -Raw)).Project.PropertyGroup.Version
 if ($releaseVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid release version in project file.' }
+if ($ExpectedTag -and $ExpectedTag -cne "v$releaseVersion") { throw 'Git tag and application release version must match.' }
 
 if (-not $DotnetPath) {
     $localSdk = Join-Path $env:LOCALAPPDATA 'StoreWorkbenchBuildTools/dotnet.exe'
@@ -54,6 +57,11 @@ try {
 if (Get-ChildItem -LiteralPath $releasePayload -Filter '*.pdb' -Recurse) {
     throw 'Debug symbols found in release payload. Use a fresh output directory.'
 }
+foreach ($file in @('百川汇.exe','百川汇.dll')) {
+    if ((Get-Item -LiteralPath (Join-Path $releasePayload $file)).VersionInfo.ProductVersion.Trim() -cne $releaseVersion) {
+        throw 'Published application version does not match the release version.'
+    }
+}
 Copy-Item -LiteralPath (Join-Path $SourceRoot 'LICENSE') -Destination $releasePayload
 $sourceNotes = Get-Content -LiteralPath (Join-Path $releaseRoot "docs/releases/v$releaseVersion.md") -Raw -Encoding UTF8
 $features = [regex]::Match($sourceNotes, '(?ms)^## 当前功能\r?\n(.*?)(?=^## )').Groups[1].Value.Trim()
@@ -80,12 +88,16 @@ $features
 $limits
 "@ | Set-Content -LiteralPath (Join-Path $releasePayload 'RELEASE-NOTES.md') -Encoding UTF8
 
-& $InnoCompilerPath "/DAppVersion=$releaseVersion" "/DRuntime=$Runtime" "/DSourceRoot=$SourceRoot" "/DPublishDir=$releasePayload" `
+$payloadBytes = (Get-ChildItem -LiteralPath $releasePayload -File -Recurse | Measure-Object Length -Sum).Sum
+$innoOptions = @()
+if ($InstallerValidation) { $innoOptions += '/DInstallerValidation' }
+& $InnoCompilerPath "/DAppVersion=$releaseVersion" "/DRuntime=$Runtime" "/DSourceRoot=$SourceRoot" "/DPublishDir=$releasePayload" "/DPayloadBytes=$payloadBytes" `
     "/DReleaseDir=$releaseOutput" "/DWebViewBootstrapper=$webViewInstaller" `
-    (Join-Path $releaseRoot 'installer/baichuan-store-workbench.iss')
+    @innoOptions (Join-Path $releaseRoot 'installer/baichuan-store-workbench.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
 
 $releaseInstaller = Join-Path $releaseOutput "Baichuan-Store-Workbench-$releaseVersion-$Runtime-Setup.exe"
+if ((Get-Item -LiteralPath $releaseInstaller).VersionInfo.ProductVersion.Trim() -cne $releaseVersion) { throw 'Installer product version mismatch.' }
 $releaseChecksum = Join-Path $releaseOutput 'SHA256SUMS.txt'
 $releaseHash = (Get-FileHash -LiteralPath $releaseInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
 "$releaseHash  $([IO.Path]::GetFileName($releaseInstaller))" | Set-Content -LiteralPath $releaseChecksum -Encoding ascii
@@ -97,6 +109,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Cannot identify build-definition commit.' }
 [ordered]@{
     version = $releaseVersion; runtime = $Runtime; platform_target = $platformTarget
     application_commit = $sourceCommit; build_definition_commit = $definitionCommit
+    expected_tag = "v$releaseVersion"
+    application_dirty = [bool](git -C $SourceRoot status --porcelain)
     sdk = '8.0.428'; installer = [IO.Path]::GetFileName($releaseInstaller); sha256 = $releaseHash
     self_contained = $true; code_signed = $false
     payload_bytes = (Get-ChildItem -LiteralPath $releasePayload -File -Recurse | Measure-Object Length -Sum).Sum

@@ -470,6 +470,12 @@ public partial class MainWindow : Window
 
     protected override async void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
+        if (preparingUpdate && !exitSaved)
+        {
+            e.Cancel = true;
+            updateWindow?.CancelOperation();
+            return;
+        }
         if (closingShops.Count != 0)
         {
             e.Cancel = true;
@@ -486,11 +492,7 @@ public partial class MainWindow : Window
             IsEnabled = false;
             try
             {
-                var pages = Pages.Items.OfType<TabItem>().Select(tab => (Page)tab.Tag)
-                    .Where(page => !page.Failed && page.Core is not null)
-                    .GroupBy(page => page.Shop.Id).Select(group => group.First()).ToArray();
-                foreach (var page in pages)
-                    await sessions.SaveAsync(page.Browser);
+                await SaveExitStateAsync();
                 exitSaved = true;
             }
             catch (Exception error)
@@ -505,21 +507,38 @@ public partial class MainWindow : Window
             if (exitSaved)
                 _ = Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    if (IsLoaded)
+                    if (!HasClosed)
                         Close();
                 }));
             return;
         }
         base.OnClosing(e);
+        if (pendingInstall is not null)
+        {
+            try
+            {
+                if (e.Cancel) { pendingInstall.Dispose(); exitSaved = false; }
+                else { pendingInstall.Commit(); Updates.UpdateDiagnostics.Write("exit.committed"); }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or Updates.UpdateFailure)
+            {
+                e.Cancel = true; exitSaved = false;
+                pendingInstall.Dispose();
+                NoticeDialog.Show(this, "无法完成升级交接，已停止退出。请重试或手动下载安装。", "百川汇 · 更新", warning: true);
+            }
+            if (e.Cancel) pendingInstall = null;
+        }
     }
 
     protected override void OnClosed(EventArgs e)
     {
+        HasClosed = true;
         avatarTimer.Stop();
         avatarLifetime.Cancel();
         avatarSync.Dispose();
         holdTimer.Stop();
         ClearDropMark();
+        pendingInstall?.Dispose();
         if (Pages is not null)
             foreach (var tab in Pages.Items.OfType<TabItem>().ToArray())
                 RemovePage((Page)tab.Tag);

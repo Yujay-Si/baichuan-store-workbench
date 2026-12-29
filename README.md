@@ -1,6 +1,6 @@
 # 百川汇
 
-百川汇是基于 WPF 和 Microsoft Edge WebView2 的 Windows 多平台、多店铺桌面工作台。当前公开版本为 **0.1.0**；此前 0.1.19 等编号为内部开发记录。
+百川汇是基于 WPF 和 Microsoft Edge WebView2 的 Windows 多平台、多店铺桌面工作台。本版为 **0.2.0**；此前 0.1.19 等编号为内部开发记录。
 
 ## 项目解决什么问题
 
@@ -19,6 +19,8 @@
 | 店铺定位与整理 | 按店名或平台名称搜索、筛选已打开店铺，支持拖动排序、分组、组内置顶或置底 |
 | 店铺辨识 | 平台 Logo、店名首字占位头像、本地图片头像，以及登录后自动识别并缓存平台已有头像 |
 | 本地管理 | 重命名、复制店名、编辑备注和标记；删除店铺后可从「最近删除」恢复原 ID 及资料 |
+| 可调区域 | 左右拖动分隔线调整店铺列表与后台区域，保存比例并在下次启动恢复 |
+| 检查更新 | 帮助菜单手动检查正式 Release，支持版本/架构匹配、进度、取消、SHA256 校验及保存会话后原目录升级 |
 
 登录、扫码和验证码由用户在官方页面完成。平台决定会话有效期，保存本地资料不保证永久免登录。头像同步依赖页面结构和来源规则，识别不到时保留原头像或占位头像。
 
@@ -28,12 +30,14 @@
 
 ### 安装桌面版
 
-1. 在 [v0.1.0 Release](https://github.com/Yujay-Si/baichuan-store-workbench/releases/tag/v0.1.0) 按 CPU 架构下载安装包：x64 选择文件名含 `win-x64` 的 Setup.exe，ARM64 选择含 `win-arm64` 的 Setup.exe。
+1. 在 [v0.2.0 Release](https://github.com/Yujay-Si/baichuan-store-workbench/releases/tag/v0.2.0) 按 CPU 架构下载安装包：x64 选择文件名含 `win-x64` 的 Setup.exe，ARM64 选择含 `win-arm64` 的 Setup.exe。
 2. 运行安装向导。x64 包要求 Windows 10 1809 及以上，ARM64 包要求 Windows 11 及以上，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\BaichuanStoreWorkbench`，提供开始菜单快捷方式和可选桌面快捷方式。
 3. 安装包包含 .NET 8 运行时，无需单独安装 .NET。需要 Microsoft Edge WebView2 Runtime，缺失时由安装程序调用微软官方引导程序联网补齐，失败时会提示重试。
 4. 从开始菜单打开「百川汇」，按下方步骤添加店铺并由本人完成平台登录。访问商家后台需要联网。
 
 可以在 Windows「已安装的应用」中卸载。卸载保留 `%LOCALAPPDATA%\StoreWorkbench` 中的店铺资料，也不会卸载共享 WebView2 Runtime。安装程序尚未配置代码签名，Windows 可能提示未知发布者；Release 同时提供 `SHA256SUMS.txt` 校验文件。
+
+本版提供可编辑的安装位置、浏览窗口“新建文件夹”、协议页默认同意，以及沿用现有目录的原位升级与失败恢复。已安装 v0.1.0 的用户先手动运行本版安装包，此后可通过「帮助 → 检查更新」获取新版。历史 v0.1.0 Release 和 Tag 保持不变；详见[安装位置与升级](docs/安装位置与升级.md)。
 
 ### 从源码构建安装包
 
@@ -47,7 +51,7 @@
 ./scripts/build-release.ps1 -Runtime win-arm64
 ```
 
-如果 SDK 或编译器不在默认位置，可传入 `-DotnetPath` 和 `-InnoCompilerPath`。脚本会发布自包含应用、校验微软 WebView2 引导程序的数字签名、生成安装包与校验文件，输出至 `artifacts/releases/v0.1.0/<runtime>/`；其中 `app/百川汇.exe` 也可以在保留完整 app 目录时直接运行。
+如果 SDK 或编译器不在默认位置，可传入 `-DotnetPath` 和 `-InnoCompilerPath`。脚本会发布自包含应用、校验微软 WebView2 引导程序的数字签名、生成安装包与校验文件，输出至 `artifacts/releases/v0.2.0/<runtime>/`；其中 `app/百川汇.exe` 也可以在保留完整 app 目录时直接运行。
 
 `artifacts/`、`work/` 和构建缓存已被 Git 忽略，不随源码提交。源码不需要配置数据库、模型 API 或代理服务。打包脚本见 [build-release.ps1](scripts/build-release.ps1)，安装规则见 [安装脚本](installer/baichuan-store-workbench.iss)。
 
@@ -63,6 +67,8 @@
 
 6. 按住店铺卡片约 0.35 秒后移动鼠标，可拖动调整顺序；松开保存，按 Esc 取消。
 7. 在店铺列表中右键「新建分组」。右键店铺选择「移至分组」，或拖到分组标题上归组；右键分组标题可重命名或移除，移除分组会保留其中店铺。
+
+左右拖动店铺列表与后台之间的分隔线，可调整两侧区域大小。鼠标移到分隔线上会显示左右调整光标；分隔线获得键盘焦点后，也可用左右方向键调整。列表最小宽度为 234，后台最小宽度为 440（WPF 逻辑像素）。拖动松开后自动保存比例，下次启动恢复上次布局；收起再展开列表仍保留调整结果。布局保存在本地 `window-layout.json`，不影响店铺、分组或登录资料。
 
 8. 右键店铺可快速打开/切换、刷新/返回首页、重命名、恢复默认头像、复制名称、编辑备注和标记、组内置顶/置底或关闭其全部页面。
 9. 「删除店铺…」确认后移入最近删除；通过「文件 → 最近删除」或列表右键入口恢复，沿用原 ID、头像、分组、备注和浏览器资料。原分组已移除时归入未分组。
@@ -156,6 +162,8 @@ EXE 中文命名、弹窗样式及数据兼容检查见 [0.1.14 弹窗样式与E
 标签右侧关闭按钮见 [0.1.19 标签页关闭按钮](docs/0.1.19-标签页关闭按钮.md)。
 
 ## 许可证与第三方资源
+
+**0.2.0** 的使用及附件规范见 [桌面检查更新与发布规范](docs/桌面检查更新与发布规范.md)，开发阶段测试范围及未验证事项见 [桌面更新验收报告](docs/桌面更新验收报告.md)。正式安装包的逐架构验证记录和校验值见 [v0.2.0 Release](https://github.com/Yujay-Si/baichuan-store-workbench/releases/tag/v0.2.0) 附件。
 
 项目代码使用 [MIT License](LICENSE)。平台名称、Logo 及第三方资源的权利归原权利人，本项目的 MIT 声明不授予这些素材的第三方权利。平台图片来源记录见 [sources.json](src/StoreWorkbench/Assets/Platforms/sources.json)，公开分发前仍需核对适用的使用许可。
 

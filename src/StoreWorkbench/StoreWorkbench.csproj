@@ -6,7 +6,8 @@
     <PlatformTarget>x64</PlatformTarget>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <AssemblyName>百川汇</AssemblyName>
     <RootNamespace>StoreWorkbench</RootNamespace>
     <Company>百川汇</Company>
@@ -17,6 +18,7 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="AvatarProbe.js" LogicalName="StoreWorkbench.AvatarProbe.js" />
+    <EmbeddedResource Include="Updates/UpdateHost.ps1" LogicalName="StoreWorkbench.Updates.UpdateHost.ps1" />
     <Resource Include="Assets/Brand/StoreWorkbench.ico" />
     <Resource Include="Assets/Brand/app-icon-64.png" />
     <Resource Include="Assets/Platforms/*.png" />

@@ -6,9 +6,10 @@ on:
       product_ref:
         description: Application source tag or commit to build
         required: true
-        default: v0.1.0
+        default: main
   push:
     tags: ['v*']
+    branches: ['codex/release-v*']
 
 permissions:
   contents: read
@@ -53,8 +54,11 @@ jobs:
         run: ./scripts/prepare-windows-build-tools.ps1
       - name: Build self-contained native installer
         run: |
+          $source = Join-Path $env:GITHUB_WORKSPACE 'work/product'
+          $version = ([xml](Get-Content -LiteralPath (Join-Path $source 'src/StoreWorkbench/StoreWorkbench.csproj') -Raw)).Project.PropertyGroup.Version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") { throw 'Tag and application version differ.' }
           ./scripts/build-release.ps1 -Runtime $env:TARGET_RUNTIME `
-            -SourceRoot (Join-Path $env:GITHUB_WORKSPACE 'work/product') `
+            -SourceRoot $source -ExpectedTag "v$version" `
             -OutputDirectory (Join-Path $env:GITHUB_WORKSPACE $env:CI_OUTPUT) `
             -DotnetPath (Get-Command dotnet).Source
       - name: Install, start, exercise and uninstall on native OS
@@ -67,6 +71,18 @@ jobs:
             -SourceRoot $source -PayloadDirectory (Join-Path $output 'app') `
             -ChecksDirectory (Join-Path $env:GITHUB_WORKSPACE "work/checks-$env:TARGET_RUNTIME") `
             -ReportPath (Join-Path $output 'verification.json')
+      - name: Exercise update errors, integrity and responsive UI
+        run: |
+          $source = Join-Path $env:GITHUB_WORKSPACE 'work/product'
+          $project = Join-Path $source 'tests/UpdaterChecks/UpdaterChecks.csproj'
+          if (Test-Path $project) {
+            $platform = if ($env:TARGET_RUNTIME -eq 'win-arm64') { 'ARM64' } else { 'x64' }
+            dotnet build $project -c Release "-p:PlatformTarget=$platform"
+            if ($LASTEXITCODE -ne 0) { throw 'Updater checks build failed.' }
+            dotnet (Join-Path $source 'tests/UpdaterChecks/bin/Release/net8.0-windows10.0.17763.0/UpdaterChecks.dll') (Join-Path $PWD "work/updater-$env:TARGET_RUNTIME")
+            if ($LASTEXITCODE -ne 0) { throw 'Updater checks failed.' }
+            Copy-Item "work/updater-$env:TARGET_RUNTIME/verification.json" "$env:CI_OUTPUT/updater-verification.json"
+          }
       - name: Revalidate the unchanged published v0.1.0 x64 installer
         if: matrix.runtime == 'win-x64' && inputs.product_ref == 'v0.1.0'
         run: |

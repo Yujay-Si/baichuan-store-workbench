@@ -15,7 +15,7 @@ internal static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        if (args.Length != 2 || args[0] is not ("write" or "read" or "routes" or "tabs" or "tabclose" or "filtered" or "chrome" or "picker" or "tmallroute" or "logo" or "menus" or "sidebar" or "shopactions" or "avatars" or "avatar-live" or "avatar-live-taobao"))
+        if (args.Length != 2 || args[0] is not ("write" or "read" or "routes" or "tabs" or "tabclose" or "filtered" or "chrome" or "splitter" or "updates" or "picker" or "tmallroute" or "logo" or "menus" or "sidebar" or "shopactions" or "avatars" or "avatar-live" or "avatar-live-taobao"))
             return 2;
 
         Directory.CreateDirectory(args[1]);
@@ -42,6 +42,10 @@ internal static partial class Program
             {
                 if (args[0] == "tabclose")
                     await VerifyTabCloseAsync(args[1], origin);
+                else if (args[0] == "updates")
+                    await VerifyUpdateExitAsync(args[1], origin);
+                else if (args[0] == "splitter")
+                    await VerifySplitterAsync(args[1]);
                 else if (args[0] == "chrome")
                     await VerifyChromeAsync(args[1]);
                 else if (args[0] == "menus")
@@ -313,9 +317,9 @@ internal static partial class Program
     private static void VerifyNotices(MainWindow owner, string directory)
     {
         var help = ((Menu)owner.FindName("MainMenu")).Items.OfType<MenuItem>().Last();
-        Check(() => ((MenuItem)help.Items[0]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)),
+        Check(() => help.Items.OfType<MenuItem>().Single(item => (string)item.Header == "使用说明").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)),
             "百川汇 · 使用说明", "usage-dialog.png", false);
-        Check(() => ((MenuItem)help.Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)),
+        Check(() => help.Items.OfType<MenuItem>().Single(item => (string)item.Header == "关于百川汇").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)),
             "关于百川汇", "about-dialog.png", false);
         var longMessage = string.Join("\n\n", Enumerable.Repeat("长消息测试：保留原来的店铺资料和登录目录；确认按钮应始终可见。", 55));
         Check(() => NoticeDialog.Show(owner, longMessage, "百川汇", warning: true),

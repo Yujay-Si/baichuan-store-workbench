@@ -9,9 +9,22 @@ namespace StoreWorkbench;
 public partial class MainWindow
 {
     private bool sidebarVisible = true;
+    private GridLength sidebarExpandedWidth = new(22, GridUnitType.Star);
+    private WindowLayoutSettings windowLayout = null!;
 
     private void InitializeChrome()
     {
+        windowLayout = new WindowLayoutSettings(registry.DataDirectory);
+        SidebarColumn.Width = sidebarExpandedWidth = new GridLength(windowLayout.SidebarShare, GridUnitType.Star);
+        WorkspaceColumn.Width = new GridLength(1 - windowLayout.SidebarShare, GridUnitType.Star);
+        SidebarSplitter.DragCompleted += (_, _) => SavePaneLayout();
+        SidebarSplitter.KeyUp += (_, e) =>
+        {
+            if (e.Key is System.Windows.Input.Key.Left or System.Windows.Input.Key.Right)
+                SavePaneLayout();
+        };
+        if (windowLayout.LoadWarning is { } warning)
+            Loaded += (_, _) => NoticeDialog.Show(this, warning, "百川汇 · 窗口布局", warning: true);
         MainMenu.AddHandler(MenuItem.SubmenuOpenedEvent, new RoutedEventHandler(UpdateMenuAvailability));
         StateChanged += (_, _) =>
         {
@@ -20,6 +33,22 @@ public partial class MainWindow
             MaximizeButton.ToolTip = maximized ? "还原窗口" : "最大化";
             AutomationProperties.SetName(MaximizeButton, (string)MaximizeButton.ToolTip);
         };
+    }
+
+    private void SavePaneLayout()
+    {
+        UpdateLayout();
+        // A collapsed sidebar must never overwrite the remembered expanded width with zero.
+        if (!sidebarVisible || SidebarColumn.ActualWidth <= 0 || WorkspaceColumn.ActualWidth <= 0) return;
+        try
+        {
+            windowLayout.Save(SidebarColumn.ActualWidth / (SidebarColumn.ActualWidth + WorkspaceColumn.ActualWidth));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            NoticeDialog.Show(this, $"无法保存区域宽度，本次调整仍然有效。请检查本地数据目录权限。\n{error.Message}",
+                "百川汇 · 窗口布局", warning: true);
+        }
     }
 
     private void UpdateMenuAvailability(object sender, RoutedEventArgs e)
@@ -40,11 +69,17 @@ public partial class MainWindow
 
     private void SetSidebarVisible(bool visible)
     {
+        // Both panes keep star widths so narrowing the window respects their minimum sizes.
+        // Save the user's proportion before collapsing; repeated search must not reset it.
+        if (sidebarVisible && !visible)
+            sidebarExpandedWidth = SidebarColumn.Width;
+        if (sidebarVisible != visible)
+            SidebarColumn.Width = visible ? sidebarExpandedWidth : new GridLength(0);
         sidebarVisible = visible;
         StoreSidebar.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         SidebarColumn.MinWidth = visible ? 234 : 0;
-        SidebarColumn.MaxWidth = visible ? 343 : 0;
-        SidebarColumn.Width = visible ? new GridLength(22, GridUnitType.Star) : new GridLength(0);
+        SidebarSplitter.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        SidebarDividerColumn.Width = new GridLength(visible ? 8 : 0);
         SidebarMenu.IsChecked = visible;
         SidebarButton.ToolTip = visible ? "收起店铺列表" : "显示店铺列表";
         AutomationProperties.SetName(SidebarButton, (string)SidebarButton.ToolTip);
@@ -93,13 +128,13 @@ public partial class MainWindow
             "店铺卡片按住鼠标左键约 0.35 秒后移动，即可拖动排序；看到落点提示后松开，按 Esc 可取消。\n\n" +
             "右键店铺列表可新建分组；右键店铺选择“移至分组”，或直接拖到分组标题上归组。单击分组标题可折叠或展开。\n\n" +
             "右键分组标题可重命名或移除分组，移除时店铺回到“未分组”。顺序和分组会本地保存。\n\n" +
-            "点击左上角按钮可收起店铺列表，通过“编辑 → 搜索店铺”可重新展开并搜索。\n\n" +
+            "左右拖动列表与后台之间的分隔线，可调整两侧区域大小，松开后自动保存，下次启动恢复上次比例。点击左上角按钮可收起列表，再展开时保留调整的比例；通过“编辑 → 搜索店铺”可重新展开并搜索。\n\n" +
             "通过“视图”菜单后退、前进、刷新或关闭当前页面。\n\n" +
             "拖动顶部空白区域可移动窗口，双击可最大化或还原。退出时会保存店铺会话，登录有效期由平台决定。",
             "百川汇 · 使用说明", warning: false);
 
     private void ShowAbout(object sender, RoutedEventArgs e) =>
-        NoticeDialog.Show(this, $"百川汇\n版本 {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}\n\n" +
+        NoticeDialog.Show(this, $"百川汇\n版本 {Updates.SemanticVersion.Current}\n\n" +
             "支持多平台店铺管理与独立浏览器会话。\n当前界面语言为简体中文。",
             "关于百川汇", warning: false);
 }
