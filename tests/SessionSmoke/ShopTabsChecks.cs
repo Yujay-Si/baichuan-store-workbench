@@ -124,7 +124,7 @@ internal static partial class Program
             var tab = (TabItem)tabs.SelectedItem;
             if (!await (Task<bool>)typeof(MainWindow).GetMethod("InitializePageAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [page])!)
                 throw new InvalidOperationException("Could not initialize test browser.");
-            var view = host.Children.OfType<WebView2>().Last();
+            var view = Browser(tab);
             view.CoreWebView2.NavigationStarting += (_, e) => { if (!e.Uri.StartsWith(origin.AbsoluteUri) && e.Uri != "about:blank") e.Cancel = true; };
             await Navigate(view);
             return (tab, view);
@@ -140,18 +140,24 @@ internal static partial class Program
         }
         async Task<(TabItem Tab, WebView2 View)> Popup(WebView2 source, string title)
         {
+            Console.WriteLine($"START popup {title}; source={source.CoreWebView2.Source}");
             var count = tabs.Items.Count;
             await source.CoreWebView2.ExecuteScriptAsync($"window.open({JsonSerializer.Serialize(origin.AbsoluteUri)},'_blank')");
             await Until(() => tabs.Items.Count == count + 1);
             var tab = (TabItem)tabs.SelectedItem;
-            var view = host.Children.OfType<WebView2>().Last();
-            await Until(() => view.CoreWebView2 is not null && view.CoreWebView2.Source.StartsWith(origin.AbsoluteUri));
-            // Wait until the target document is ready rather than assuming NewWindowRequested finished navigation.
-            for (var attempt = 0; attempt < 100; attempt++)
+            var view = Browser(tab);
+            try { await Until(() => view.CoreWebView2 is not null && view.CoreWebView2.Source.StartsWith(origin.AbsoluteUri)); }
+            catch { Console.Error.WriteLine($"POPUP {title}; actual={view.CoreWebView2?.Source}; status={((TextBlock)window.FindName("PageStatus")).Text}"); throw; }
+            // Source can already contain the pending URL while scripts still run in the initial
+            // about:blank document. Verify the actual DOM location as well as its ready state.
+            var documentReady = false;
+            for (var attempt = 0; attempt < 1000; attempt++)
             {
-                if (await view.CoreWebView2.ExecuteScriptAsync("document.readyState") == "\"complete\"") break;
-                await Task.Delay(50);
+                if (await view.CoreWebView2.ExecuteScriptAsync($"location.href==={JsonSerializer.Serialize(origin.AbsoluteUri)} && document.readyState==='complete'") == "true")
+                { documentReady = true; break; }
+                await Task.Delay(60);
             }
+            if (!documentReady) throw new InvalidOperationException($"Popup document did not finish loading: {title}");
             await view.CoreWebView2.ExecuteScriptAsync($"document.title={JsonSerializer.Serialize(title)}");
             await Until(() => Label(tab) == title);
             return (tab, view);
@@ -174,5 +180,6 @@ internal static partial class Program
                 throw new InvalidOperationException("Other shops' tabs are visible or current shop tabs are missing.");
         }
         static string Label(TabItem tab) => ((DockPanel)tab.Header).Children.OfType<TextBlock>().Single().Text;
+        static WebView2 Browser(TabItem tab) => (WebView2)tab.Tag.GetType().GetProperty("Browser")!.GetValue(tab.Tag)!;
     }
 }
