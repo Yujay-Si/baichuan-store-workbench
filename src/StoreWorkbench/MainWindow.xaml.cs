@@ -327,6 +327,7 @@ public partial class MainWindow : Window
             try
             {
                 args.NewWindow = popup.Core;
+                if (IsWebAddress(args.Uri, out var requested)) _ = RecoverBlankPopupAsync(popup, requested!);
                 return;
             }
             catch (System.Runtime.InteropServices.COMException error)
@@ -335,6 +336,25 @@ public partial class MainWindow : Window
             }
         }
         RemovePage(popup);
+    }
+
+    private async Task RecoverBlankPopupAsync(Page page, Uri requested)
+    {
+        try
+        {
+            // WebView2 can occasionally accept a popup controller without starting the
+            // requested navigation, notably after other popup controllers were disposed.
+            // Wait beyond the deferral, and never interrupt a navigation or an existing document.
+            await Task.Delay(2000, sessionLifetime.Token);
+            if (page.Closed || HasClosed || savingExit || exitSaved || closingShops.Contains(page.Shop.Id)
+                || page.LastWebAddress is not null || page.Core is not { Source: "about:blank" } core) return;
+            core.Navigate(requested.AbsoluteUri);
+        }
+        catch (OperationCanceledException) when (sessionLifetime.IsCancellationRequested) { }
+        catch (Exception error) when (error is System.Runtime.InteropServices.COMException or InvalidOperationException)
+        {
+            if (!page.Closed && !HasClosed) SetStatus(page, $"新页面加载失败，可点击刷新重试。{error.Message}");
+        }
     }
 
     private static bool IsBrowserAddress(string? address) => address == "about:blank" || IsWebAddress(address, out _);

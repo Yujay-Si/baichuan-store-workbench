@@ -106,6 +106,30 @@ internal static partial class Program
             home = await Add(a);
             if (await home.View.CoreWebView2.ExecuteScriptAsync("localStorage.getItem('workspace')") != "\"A\"")
                 throw new InvalidOperationException("Reopening the original shop lost its local session.");
+            var blank = await Blank(home.Tab.Tag);
+            await Recover(blank.Page, origin);
+            await Until(() => blank.View.CoreWebView2.Source.StartsWith(origin.AbsoluteUri));
+            var recovered = false;
+            for (var attempt = 0; attempt < 1000; attempt++)
+            {
+                if (await blank.View.CoreWebView2.ExecuteScriptAsync($"location.href==={JsonSerializer.Serialize(origin.AbsoluteUri)} && document.readyState==='complete'") == "true")
+                { recovered = true; break; }
+                await Task.Delay(60);
+            }
+            if (!recovered) throw new InvalidOperationException("A stalled blank popup did not load its requested document.");
+            await blank.View.CoreWebView2.ExecuteScriptAsync("window.recoveryState=456");
+            var repeatedNavigation = 0;
+            blank.View.CoreWebView2.NavigationStarting += (_, _) => repeatedNavigation++;
+            await Recover(blank.Page, new Uri(origin, "/must-not-reload"));
+            if (repeatedNavigation != 0 || await blank.View.CoreWebView2.ExecuteScriptAsync("window.recoveryState") != "456")
+                throw new InvalidOperationException("Blank-page recovery reloaded an existing document.");
+            await Close(blank.Tab);
+            blank = await Blank(home.Tab.Tag);
+            var pendingRecovery = Recover(blank.Page, origin);
+            await Close(blank.Tab);
+            await pendingRecovery;
+            if (tabs.Items.Contains(blank.Tab)) throw new InvalidOperationException("Recovery resurrected a closed popup.");
+            Console.WriteLine("PASS stalled blank popup recovery, no reload of a live document, and no resurrection after close");
             Screenshot(window, Path.Combine(directory, "shop-tabs-preview.png"));
             Console.WriteLine("PASS close-all retains other shop, reopen retains original profile and shop registry unchanged");
         }
@@ -168,6 +192,15 @@ internal static partial class Program
             await Until(() => !tabs.Items.Contains(tab));
         }
         Task Switch(Shop shop) => Invoke("OpenShopAsync", shop);
+        async Task<(object Page, TabItem Tab, WebView2 View)> Blank(object opener)
+        {
+            var page = typeof(MainWindow).GetMethod("CreatePage", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [a, false, opener])!;
+            if (!await (Task<bool>)typeof(MainWindow).GetMethod("InitializePageAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [page])!)
+                throw new InvalidOperationException("Could not initialize blank popup fixture.");
+            var tab = (TabItem)tabs.SelectedItem;
+            return (page, tab, Browser(tab));
+        }
+        Task Recover(object page, Uri uri) => (Task)typeof(MainWindow).GetMethod("RecoverBlankPopupAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [page, uri])!;
         Task Invoke(string method, object argument) => (Task)typeof(MainWindow).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [argument])!;
         void Selected(TabItem tab)
         {

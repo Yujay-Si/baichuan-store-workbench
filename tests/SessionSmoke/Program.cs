@@ -587,7 +587,7 @@ internal static partial class Program
             await sessions.InitializeAsync(shop.Id, view).WaitAsync(TimeSpan.FromSeconds(30));
             var completed = new TaskCompletionSource<bool>();
             view.NavigationCompleted += (_, e) => completed.TrySetResult(e.IsSuccess);
-            view.Source = origin;
+            view.CoreWebView2.Navigate(origin.AbsoluteUri);
             if (!await completed.Task.WaitAsync(TimeSpan.FromSeconds(30)))
                 throw new InvalidOperationException("Local test page failed to load.");
             return view;
