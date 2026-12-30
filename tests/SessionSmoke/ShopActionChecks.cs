@@ -206,10 +206,11 @@ internal static partial class Program
         }
     }
 
-    private static async Task Until(Func<bool> condition)
+    private static async Task Until(Func<bool> condition,
+        [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(condition))] string? description = null)
     {
         for (var i = 0; i < 100 && !condition(); i++) await Task.Delay(60);
-        if (!condition()) throw new InvalidOperationException("Timed out waiting for a shop action.");
+        if (!condition()) throw new InvalidOperationException("Timed out waiting for: " + description);
     }
 
     private static void VerifyShopActionStorage(string directory)

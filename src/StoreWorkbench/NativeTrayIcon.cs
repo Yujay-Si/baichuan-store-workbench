@@ -50,7 +50,8 @@ internal sealed class NativeTrayIcon : IDisposable
                 Tip = "百川汇 · 多平台多店铺管理", Info = "", InfoTitle = "", Guid = iconId ?? ApplicationIconId,
             };
             source.AddHook(Hook);
-            if (!Register()) throw new Win32Exception(Marshal.GetLastWin32Error(), "无法向 Windows 注册百川汇托盘图标。");
+            if (!Register()) throw new InvalidOperationException(
+                $"无法向 Windows 注册百川汇托盘图标（{RuntimeInformation.ProcessArchitecture}，结构大小 {data.Size}）。");
         }
         catch { Dispose(); throw; }
     }
@@ -58,7 +59,14 @@ internal sealed class NativeTrayIcon : IDisposable
     private bool Register()
     {
         if (disposed) return false;
-        if (!ShellNotifyIcon(0, ref data)) return false;
+        if (!ShellNotifyIcon(0, ref data))
+        {
+            // Some Shell installations reject GUID registration for unsigned executables.
+            // The standard window/id identity remains unique for the lifetime of this window.
+            if ((data.Flags & 0x20) == 0) return false;
+            data.Flags &= ~0x20u;
+            if (!ShellNotifyIcon(0, ref data)) { data.Flags |= 0x20; return false; }
+        }
         registered = true;
         data.Version = 4;
         if (!ShellNotifyIcon(4, ref data))
@@ -126,14 +134,13 @@ internal sealed class NativeTrayIcon : IDisposable
         menu.Items.Add(open);
         menu.Items.Add(new Separator());
         menu.Items.Add(quit);
-        menu.Opened += (_, _) =>
-        {
-            if (PresentationSource.FromVisual(menu) is HwndSource popup) SetForegroundWindow(popup.Handle);
-            menu.Focus();
-        };
         menu.Closed += (_, _) => { if (ReferenceEquals(contextMenu, menu)) contextMenu = null; };
         contextMenu = menu;
         menu.IsOpen = true;
+        // Wait until WPF has completed its opening/capture sequence before changing native
+        // activation. Doing this inside Opened can release capture and immediately dismiss it.
+        if (PresentationSource.FromVisual(menu) is HwndSource popup) SetForegroundWindow(popup.Handle);
+        menu.Focus();
     }
 
     internal void CloseMenu() { if (contextMenu is { } menu) menu.IsOpen = false; }

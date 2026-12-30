@@ -29,6 +29,10 @@ internal static partial class Program
         var channel = (string)activationType.GetProperty("DefaultName", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)! + "." + identity.ToString("N");
         bool ActivateExisting() => (bool)activationType.GetMethod("TryActivate", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [channel])!;
         var identifier = new TrayIdentifier { Size = (uint)Marshal.SizeOf<TrayIdentifier>(), Window = hwnd, Id = 1, Guid = identity };
+        var registeredData = icon.GetType().GetField("data", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(icon)!;
+        var flags = (uint)registeredData.GetType().GetField("Flags", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(registeredData)!;
+        if ((flags & 0x20) == 0) identifier.Guid = Guid.Empty;
+        Console.WriteLine($"INFO Shell icon identity={(identifier.Guid == Guid.Empty ? "window/id" : "GUID")}; architecture={RuntimeInformation.ProcessArchitecture}");
         try
         {
             await Until(() => ShellNotifyIconGetRect(ref identifier, out _) == 0);
