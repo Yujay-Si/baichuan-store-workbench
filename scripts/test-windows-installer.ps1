@@ -106,6 +106,11 @@ try {
     . (Join-Path $PSScriptRoot 'notification-area-capability.ps1')
     $notificationAreaAvailable = [NotificationAreaCapability]::Check()
     $report['host_notification_area_available'] = $notificationAreaAvailable
+    $interactiveInputAvailable = [NotificationAreaCapability]::CanActivateWindow()
+    $report['host_native_foreground_available'] = $interactiveInputAvailable
+    if (-not $interactiveInputAvailable) {
+        $report.not_verified += 'Native pointer hover: the host cannot activate an independent stock window; tooltip template and live binding are verified programmatically.'
+    }
     $app = Start-Process -FilePath $appExe -PassThru
     $deadline = (Get-Date).AddSeconds(45)
     do { Start-Sleep -Milliseconds 250; $app.Refresh(); if ($app.HasExited) { throw 'Application exited during startup.' } }
@@ -192,7 +197,9 @@ try {
         $modes += @('sessionrestore','sessioncheckpoint','sessioncrashwrite','sessioncrashread','singleclick','taborder')
     }
     if ([version]$report.installed_version -ge [version]'0.2.2') {
-        $modes += @('shoptabs','shoptooltips')
+        $modes += 'shoptabs'
+        if ($interactiveInputAvailable) { $modes += 'shoptooltips' }
+        else { $modes += 'shoptooltipbindings' }
         if ($notificationAreaAvailable) { $modes += @('tray','trayupdates') }
         else { $modes += 'trayunavailable' }
     }

@@ -10,6 +10,7 @@ on:
   push:
     tags: ['v*']
     branches: ['codex/release-v*']
+    paths-ignore: ['scripts/test-notification-area.ps1', '.github/workflows/windows-tray-diagnostics.yml']
 
 permissions:
   contents: read

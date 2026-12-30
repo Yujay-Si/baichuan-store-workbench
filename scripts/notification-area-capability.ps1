@@ -17,6 +17,10 @@ public static class NotificationAreaCapability {
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr CreateWindowEx(uint ex,string c,string t,uint style,int x,int y,int w,int h,IntPtr p,IntPtr m,IntPtr i,IntPtr v);
     [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr h);
     [DllImport("user32.dll")] static extern IntPtr LoadIcon(IntPtr i,IntPtr name);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h,int command);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
     [DllImport("shell32.dll",EntryPoint="Shell_NotifyIconW",CharSet=CharSet.Unicode)] static extern bool Notify(uint action,ref Data data);
     public static bool Check() {
         var window=CreateWindowEx(0,"STATIC","Isolated notification capability probe",0,0,0,20,20,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero);
@@ -25,6 +29,16 @@ public static class NotificationAreaCapability {
         bool added=false;
         try {added=Notify(0,ref data);if(!added)return false;data.Version=4;return Notify(4,ref data);}
         finally {if(added)Notify(2,ref data);DestroyWindow(window);}
+    }
+    public static bool CanActivateWindow() {
+        var window=CreateWindowEx(0,"STATIC","Isolated native input capability probe",0xCF0000,20,20,120,80,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero);
+        if(window==IntPtr.Zero) throw new InvalidOperationException("Cannot create the native input capability probe window.");
+        try {
+            ShowWindow(window,5);
+            if(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true") {keybd_event(0x12,0,0,UIntPtr.Zero);keybd_event(0x12,0,2,UIntPtr.Zero);}
+            SetForegroundWindow(window);
+            return GetForegroundWindow()==window;
+        } finally {DestroyWindow(window);}
     }
 }
 '@

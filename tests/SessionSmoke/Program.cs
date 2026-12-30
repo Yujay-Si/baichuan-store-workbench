@@ -16,7 +16,7 @@ internal static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        if (args.Length != 2 || args[0] is not ("httpserver" or "trayunavailable" or "tray" or "trayupdates" or "shoptooltips" or "shoptabs" or "taborder" or "singleclick" or "sessioncrashwrite" or "sessioncrashread" or "sessioncheckpoint" or "sessionrestore" or "write" or "read" or "routes" or "tabs" or "tabclose" or "filtered" or "chrome" or "splitter" or "updates" or "picker" or "tmallroute" or "logo" or "menus" or "sidebar" or "shopactions" or "avatars" or "avatar-live" or "avatar-live-taobao"))
+        if (args.Length != 2 || args[0] is not ("shoptooltipbindings" or "httpserver" or "trayunavailable" or "tray" or "trayupdates" or "shoptooltips" or "shoptabs" or "taborder" or "singleclick" or "sessioncrashwrite" or "sessioncrashread" or "sessioncheckpoint" or "sessionrestore" or "write" or "read" or "routes" or "tabs" or "tabclose" or "filtered" or "chrome" or "splitter" or "updates" or "picker" or "tmallroute" or "logo" or "menus" or "sidebar" or "shopactions" or "avatars" or "avatar-live" or "avatar-live-taobao"))
             return 2;
 
         Directory.CreateDirectory(args[1]);
@@ -49,6 +49,8 @@ internal static partial class Program
                     await VerifyTrayAsync(args[1], origin);
                 else if (args[0] == "trayupdates")
                     await VerifyUpdateExitAsync(args[1], origin, enableTray: true);
+                else if (args[0] == "shoptooltipbindings")
+                    await VerifyShopTooltipsAsync(args[1], nativeHover: false);
                 else if (args[0] == "shoptooltips")
                     await VerifyShopTooltipsAsync(args[1]);
                 else if (args[0] == "shoptabs")
