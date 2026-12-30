@@ -30,6 +30,7 @@ internal sealed class NativeTrayIcon : IDisposable
     private IntPtr icon;
     private bool registered, disposed;
     private ContextMenu? contextMenu;
+    private Window? menuAnchor;
     private int retryCount;
     internal bool IsRegistered => registered && !disposed;
 
@@ -126,7 +127,19 @@ internal sealed class NativeTrayIcon : IDisposable
         if (disposed || contextMenu is { IsOpen: true }) return;
         // A modeless WPF popup keeps the UI dispatcher alive while the main window is hidden.
         // In particular activation, close and accessibility commands must not wait in a native menu loop.
-        var menu = new ContextMenu { Style = (Style)owner.FindResource("BrandContextMenu"), Placement = PlacementMode.MousePoint };
+        // A hidden main HWND cannot reliably own foreground/mouse capture. Use a tiny
+        // transparent off-screen anchor for the menu's lifetime; the business window stays hidden.
+        var anchor = new Window
+        {
+            Width = 1, Height = 1, Left = -32000, Top = -32000, Opacity = 0,
+            WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
+            ShowInTaskbar = false, ShowActivated = true,
+        };
+        var menu = new ContextMenu
+        {
+            Style = (Style)owner.FindResource("BrandContextMenu"), Placement = PlacementMode.MousePoint,
+            PlacementTarget = anchor,
+        };
         var open = new MenuItem { Header = "打开百川汇", FontWeight = FontWeights.SemiBold };
         var quit = new MenuItem { Header = "完全退出" };
         open.Click += (_, _) => ExecuteCommand(OpenCommand);
@@ -134,16 +147,31 @@ internal sealed class NativeTrayIcon : IDisposable
         menu.Items.Add(open);
         menu.Items.Add(new Separator());
         menu.Items.Add(quit);
-        menu.Closed += (_, _) => { if (ReferenceEquals(contextMenu, menu)) contextMenu = null; };
+        menu.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(contextMenu, menu)) contextMenu = null;
+            if (ReferenceEquals(menuAnchor, anchor)) menuAnchor = null;
+            anchor.Close();
+        };
+        anchor.Closed += (_, _) => { if (menu.IsOpen) menu.IsOpen = false; };
+        anchor.ContextMenu = menu;
         contextMenu = menu;
-        menu.IsOpen = true;
-        // Wait until WPF has completed its opening/capture sequence before changing native
-        // activation. Doing this inside Opened can release capture and immediately dismiss it.
-        if (PresentationSource.FromVisual(menu) is HwndSource popup) SetForegroundWindow(popup.Handle);
-        menu.Focus();
+        menuAnchor = anchor;
+        try
+        {
+            anchor.Show();
+            SetForegroundWindow(new WindowInteropHelper(anchor).Handle);
+            menu.IsOpen = true;
+            menu.Focus();
+        }
+        catch { CloseMenu(); anchor.Close(); throw; }
     }
 
-    internal void CloseMenu() { if (contextMenu is { } menu) menu.IsOpen = false; }
+    internal void CloseMenu()
+    {
+        if (contextMenu is { } menu) menu.IsOpen = false;
+        if (menuAnchor is { } anchor) { menuAnchor = null; anchor.Close(); }
+    }
 
     private void ExecuteCommand(uint command)
     {

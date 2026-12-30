@@ -189,8 +189,9 @@ internal static partial class Program
             Screenshot(actualMenu, Path.Combine(directory, "tray-menu.png"));
             actualMenu.Items.OfType<MenuItem>().Last().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             await Until(() => window.HasClosed);
-            if (ShellNotifyIconGetRect(ref identifier, out _) == 0 || ActivateExisting())
-                throw new InvalidOperationException("Full exit leaked a tray icon or activation listener.");
+            if (ShellNotifyIconGetRect(ref identifier, out _) == 0 || ActivateExisting()
+                || icon.GetType().GetField("menuAnchor", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(icon) is not null)
+                throw new InvalidOperationException("Full exit leaked a tray icon, menu host or activation listener.");
             var sessions = new ShopBrowserSessions(directory);
             using var restored = new WebView2();
             var hostWindow = new Window { Content = restored, Width = 500, Height = 300 };
