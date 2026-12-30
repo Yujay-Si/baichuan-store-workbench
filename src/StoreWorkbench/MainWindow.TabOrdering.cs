@@ -22,7 +22,8 @@ public partial class MainWindow
         if (savingExit || exitSaved || e.ClickCount != 1 || Ancestor<Button>(e.OriginalSource as DependencyObject) is not null)
             return;
         var tab = Ancestor<TabItem>(e.OriginalSource as DependencyObject);
-        if (tab?.Tag is not Page page || page.Closed || closingShops.Contains(page.Shop.Id) || !Pages.Items.Contains(tab))
+        if (tab?.Tag is not Page page || page.Closed || tab.Visibility != Visibility.Visible
+            || page.Shop.Id != ActivePage?.Shop.Id || closingShops.Contains(page.Shop.Id) || !Pages.Items.Contains(tab))
             return;
         pageDragCandidate = tab;
         pageDragOrigin = e.GetPosition(Pages);
@@ -48,7 +49,8 @@ public partial class MainWindow
         if (savingExit || exitSaved || (e.AllowedEffects & DragDropEffects.Move) == 0
             || !e.Data.GetDataPresent(PageDragFormat, autoConvert: false)
             || e.Data.GetData(PageDragFormat, autoConvert: false) is not TabItem tab
-            || !Pages.Items.Contains(tab) || tab.Tag is not Page page || page.Closed || closingShops.Contains(page.Shop.Id))
+            || !Pages.Items.Contains(tab) || tab.Visibility != Visibility.Visible || tab.Tag is not Page page
+            || page.Shop.Id != ActivePage?.Shop.Id || page.Closed || closingShops.Contains(page.Shop.Id))
             return null;
         return tab;
     }
@@ -56,7 +58,7 @@ public partial class MainWindow
     private (TabItem? Tab, bool After) PageDropTarget(Point point)
     {
         var tab = Ancestor<TabItem>(Pages.InputHitTest(point) as DependencyObject);
-        return tab is not null && Pages.Items.Contains(tab)
+        return tab is not null && tab.Visibility == Visibility.Visible && Pages.Items.Contains(tab)
             ? (tab, Pages.TranslatePoint(point, tab).X >= tab.ActualWidth / 2)
             : (null, true);
     }
@@ -68,7 +70,7 @@ public partial class MainWindow
         ClearTabInsertion();
         if (DraggedPage(e) is null) return;
         var target = PageDropTarget(e.GetPosition(Pages));
-        var tab = target.Tab ?? Pages.Items.OfType<TabItem>().LastOrDefault();
+        var tab = target.Tab ?? Pages.Items.OfType<TabItem>().LastOrDefault(item => item.Visibility == Visibility.Visible);
         if (tab is null) return;
         e.Effects = DragDropEffects.Move;
         tabInsertionLayer = AdornerLayer.GetAdornerLayer(tab);
@@ -87,7 +89,8 @@ public partial class MainWindow
         if (DraggedPage(e) is not { } source) return;
         var target = PageDropTarget(e.GetPosition(Pages));
         var from = Pages.Items.IndexOf(source);
-        var insert = target.Tab is null ? Pages.Items.Count : Pages.Items.IndexOf(target.Tab) + (target.After ? 1 : 0);
+        var lastVisible = Pages.Items.OfType<TabItem>().Last(item => item.Visibility == Visibility.Visible);
+        var insert = target.Tab is null ? Pages.Items.IndexOf(lastVisible) + 1 : Pages.Items.IndexOf(target.Tab) + (target.After ? 1 : 0);
         if (from < insert) insert--;
         if (from != insert)
         {

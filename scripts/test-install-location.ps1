@@ -138,7 +138,8 @@ function StartAndClose([string]$Root) {
     $ui=[Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
     $button=$ui.FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'添加店铺'))
     Assert ($null -ne $button) 'Installed app main control missing'
-    Assert ($p.CloseMainWindow() -and $p.WaitForExit(30000)) 'Installed app did not close normally'
+    . (Join-Path $PSScriptRoot 'close-workbench.ps1')
+    Stop-WorkbenchGracefully -Process $p
     AssertData
 }
 function Uninstall([string]$Root,[string]$Name) {

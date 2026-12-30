@@ -12,7 +12,7 @@ public partial class MainWindow
     private Page[] ShopPages(Guid id) => Pages.Items.OfType<TabItem>().Select(tab => (Page)tab.Tag)
         .Where(page => page.Shop.Id == id && !page.Closed).ToArray();
     private Page? PreferredPage(Guid id) => ActivePage?.Shop.Id == id ? ActivePage
-        : ShopPages(id).OrderByDescending(page => page.IsHome).FirstOrDefault();
+        : ShopPages(id).OrderByDescending(page => page.LastActivated).FirstOrDefault();
 
     private void BuildShopMenu(ContextMenu menu, Shop shop)
     {

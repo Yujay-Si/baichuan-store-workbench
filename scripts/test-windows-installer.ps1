@@ -112,7 +112,20 @@ try {
     $window = [Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
     $button = $window.FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'添加店铺'))
     if ($null -eq $button) { throw 'Main application control was not found.' }
-    if (-not $app.CloseMainWindow() -or -not $app.WaitForExit(30000)) { throw 'Application did not close normally.' }
+    if ([version]$report.installed_version -ge [version]'0.2.2') {
+        $ready = $false
+        $deadline = (Get-Date).AddSeconds(20)
+        do {
+            $close = $window.FindFirst([Windows.Automation.TreeScope]::Descendants,
+                [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, 'CloseWindowButton'))
+            $ready = $close -and $close.Current.Name -eq '收起到系统托盘'
+            if (-not $ready) { Start-Sleep -Milliseconds 150 }
+        } until ($ready -or (Get-Date) -ge $deadline)
+        $report['tray_icon_registered'] = [bool]$ready
+        if (-not $ready) { throw 'The installed app did not register its system tray icon.' }
+    }
+    . (Join-Path $PSScriptRoot 'close-workbench.ps1')
+    Stop-WorkbenchGracefully -Process $app
     $report.startup = 'passed'
 
     $driver = Join-Path $ChecksDirectory 'sdk'
@@ -157,6 +170,9 @@ try {
     if ([version]$report.installed_version -ge [version]'0.2.0') { $modes += @('splitter','updates') }
     if ([version]$report.installed_version -ge [version]'0.2.1') {
         $modes += @('sessionrestore','sessioncheckpoint','sessioncrashwrite','sessioncrashread','singleclick','taborder')
+    }
+    if ([version]$report.installed_version -ge [version]'0.2.2') {
+        $modes += @('shoptabs','shoptooltips','tray','trayupdates')
     }
     foreach ($mode in $modes) {
         $data = if ($mode -in @('write','read')) { Join-Path $ChecksDirectory 'sessions' } else { Join-Path $ChecksDirectory $mode }

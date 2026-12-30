@@ -14,6 +14,9 @@ public partial class MainWindow : Window
     {
         public Shop Shop { get; set; } = shop;
         public bool IsHome { get; } = isHome;
+        public Page? Opener { get; set; }
+        public string DocumentTitle { get; set; } = "";
+        public long LastActivated { get; set; }
         public TabItem Tab { get; } = new();
         public WebView2 Browser { get; private set; } = new();
         public CoreWebView2? Core => Browser.CoreWebView2;
@@ -145,10 +148,10 @@ public partial class MainWindow : Window
     private async Task OpenShopAsync(Shop shop)
     {
         if (closingShops.Contains(shop.Id) || savingExit || exitSaved || !registry.Shops.Any(item => item.Id == shop.Id)) return;
-        var opened = ShopPages(shop.Id).OrderByDescending(page => page.IsHome).FirstOrDefault()?.Tab;
+        var opened = PreferredPage(shop.Id)?.Tab;
         if (opened is not null)
         {
-            Pages.SelectedItem = opened;
+            SelectPage((Page)opened.Tag);
             return;
         }
 
@@ -167,9 +170,11 @@ public partial class MainWindow : Window
         }
     }
 
-    private Page AddPage(Shop shop, bool isHome)
+    private Page AddPage(Shop shop, bool isHome) => CreatePage(shop, isHome, null);
+
+    private Page CreatePage(Shop shop, bool isHome, Page? opener)
     {
-        var page = new Page(shop, isHome);
+        var page = new Page(shop, isHome) { Opener = opener };
         page.Tab.Tag = page;
         page.Browser.Visibility = Visibility.Hidden;
         BrowserHost.Children.Add(page.Browser);
@@ -177,8 +182,9 @@ public partial class MainWindow : Window
         Pages.Visibility = Visibility.Visible;
         BrowserHost.Visibility = Visibility.Visible;
         EmptyState.Visibility = Visibility.Collapsed;
-        Pages.Items.Add(page.Tab);
-        Pages.SelectedItem = page.Tab;
+        var insert = opener is not null ? Pages.Items.IndexOf(opener.Tab) + 1 : Pages.Items.Count;
+        Pages.Items.Insert(insert, page.Tab);
+        SelectPage(page);
         RefreshShopList();
         return page;
     }
@@ -212,7 +218,8 @@ public partial class MainWindow : Window
             Style = (Style)FindResource("TabCloseButton"),
             ToolTip = "关闭此页面",
         };
-        System.Windows.Automation.AutomationProperties.SetName(close, $"关闭页面：{page.Shop.DisplayName}");
+        var title = PageTitle(page);
+        System.Windows.Automation.AutomationProperties.SetName(close, $"关闭页面：{page.Shop.DisplayName} · {title}");
         close.Click += async (_, e) =>
         {
             e.Handled = true;
@@ -223,14 +230,15 @@ public partial class MainWindow : Window
         header.Children.Add(close);
         header.Children.Add(new TextBlock
         {
-            Text = page.Shop.DisplayName + (page.IsHome ? "" : " · 新页面"),
+            Text = title,
             MaxWidth = 210,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            ToolTip = page.Shop.DisplayName
+            ToolTip = $"{page.Shop.DisplayName}\n{title}"
         });
         page.Tab.Header = header;
-        page.Tab.ToolTip = "按住标签文字拖动可调整顺序，按 Esc 取消";
+        System.Windows.Automation.AutomationProperties.SetName(page.Tab, $"{page.Shop.DisplayName} · {title}");
+        page.Tab.ToolTip = $"{page.Shop.DisplayName}\n{title}\n按住标签文字可调整本店页面顺序；关闭子页面后返回来源页面";
     }
 
     private async Task<bool> InitializePageAsync(Page page)
@@ -245,8 +253,15 @@ public partial class MainWindow : Window
             await avatarSync.AttachAsync(page.Shop.Id, core);
             BrowserContextMenu.Attach(page.Browser, this, message => SetStatus(page, message));
             core.NewWindowRequested += (_, args) => OpenPopup(page, args);
+            core.DocumentTitleChanged += (_, _) =>
+            {
+                if (page.Closed) return;
+                page.DocumentTitle = core.DocumentTitle;
+                SetHeader(page);
+            };
             core.WindowCloseRequested += async (_, _) =>
             {
+                browserCloseRequests++;
                 if (!page.IsHome)
                     await ClosePageAsync(page);
             };
@@ -305,7 +320,7 @@ public partial class MainWindow : Window
             return;
 
         using var deferral = args.GetDeferral();
-        var popup = AddPage(owner.Shop, isHome: false);
+        var popup = CreatePage(owner.Shop, isHome: false, owner);
         if (await InitializePageAsync(popup) && !owner.Closed)
         {
             // Associate the popup with its opener while keeping it in the same shop environment.
@@ -427,9 +442,20 @@ public partial class MainWindow : Window
     {
         if (page.Closed)
             return;
+        var selected = ActivePage;
+        var next = selected == page ? PageAfterClose(page) : selected;
         page.Closed = true;
         page.AvatarEpoch++;
-        Pages.Items.Remove(page.Tab);
+        // Suppress WPF's temporary neighbor selection so it cannot overwrite another shop's recent page.
+        reorderingPages = true;
+        try
+        {
+            Pages.Items.Remove(page.Tab);
+            foreach (var remaining in Pages.Items.OfType<TabItem>().Select(tab => (Page)tab.Tag))
+                if (remaining.Opener == page) remaining.Opener = page.Opener;
+            if (next is not null) SelectPage(next);
+        }
+        finally { reorderingPages = false; }
         BrowserContextMenu.Dismiss(page.Browser);
         BrowserHost.Children.Remove(page.Browser);
         page.Browser.Dispose();
@@ -441,6 +467,7 @@ public partial class MainWindow : Window
             BrowserHost.Visibility = Visibility.Collapsed;
             EmptyState.Visibility = Visibility.Visible;
         }
+        UpdateActivePageVisibility();
         RefreshShopList();
         DisplayStatus();
     }
@@ -454,11 +481,14 @@ public partial class MainWindow : Window
     {
         // Switching or moving tab headers must never detach the browser HWND from its parent.
         var active = ActivePage;
+        if (active is not null) active.LastActivated = ++pageActivationSequence;
         foreach (var tab in Pages.Items.OfType<TabItem>())
         {
             var page = (Page)tab.Tag;
+            tab.Visibility = page.Shop.Id == active?.Shop.Id ? Visibility.Visible : Visibility.Collapsed;
             page.Browser.Visibility = page == active ? Visibility.Visible : Visibility.Hidden;
         }
+        UpdateShopWorkspace();
         DisplayStatus();
     }
 
@@ -471,6 +501,7 @@ public partial class MainWindow : Window
 
     private void DisplayStatus()
     {
+        UpdateShopWorkspace();
         var text = ActivePage is { } page ? $"{page.Shop.Name}  |  {page.Status}" : "";
         PageStatus.Text = text;
         PageStatus.ToolTip = text;
@@ -478,18 +509,48 @@ public partial class MainWindow : Window
 
     private bool exitSaved;
     private bool savingExit;
+    private long browserCloseRequests;
+    private bool checkingWindowClose;
 
     protected override async void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
+        if (endingSystemSession)
+        {
+            // Windows must be allowed to finish logoff/shutdown synchronously. Periodic checkpoints
+            // already protect open shops; their browser profiles also retain normal persistent state.
+            base.OnClosing(e);
+            return;
+        }
+        if (!exitSaved)
+        {
+            // WPF WebView2's built-in handler calls Window.Close before our tab-close handler.
+            // Let the same event finish dispatching, then ignore that whole-window close request.
+            e.Cancel = true;
+            if (checkingWindowClose) return;
+            checkingWindowClose = true;
+            var requests = browserCloseRequests;
+            try { await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background); }
+            finally { checkingWindowClose = false; }
+            if (requests != browserCloseRequests) return;
+        }
+        if (trayIcon is not null && !exitRequested && !exitSaved)
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
         if (preparingUpdate && !exitSaved)
         {
             e.Cancel = true;
+            exitRequested = false;
             updateWindow?.CancelOperation();
             return;
         }
         if (closingShops.Count != 0)
         {
             e.Cancel = true;
+            exitRequested = false;
+            if (!IsVisible) RestoreFromTray();
             NoticeDialog.Show(this, "正在保存店铺会话，请稍候再退出。", "百川汇");
             return;
         }
@@ -508,6 +569,8 @@ public partial class MainWindow : Window
             }
             catch (Exception error)
             {
+                exitRequested = false;
+                if (!IsVisible) RestoreFromTray();
                 NoticeDialog.Show(this, $"保存店铺会话失败，请重试退出。\n{error.Message}", "百川汇", warning: true);
             }
             finally
@@ -539,11 +602,13 @@ public partial class MainWindow : Window
             }
             if (e.Cancel) pendingInstall = null;
         }
+        if (e.Cancel) { exitRequested = false; exitSaved = false; }
     }
 
     protected override void OnClosed(EventArgs e)
     {
         HasClosed = true;
+        DisposeTray();
         ClearTabInsertion();
         sessionTimer.Stop();
         sessionLifetime.Cancel();

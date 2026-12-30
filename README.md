@@ -1,6 +1,6 @@
-# 百川汇
+﻿# 百川汇
 
-百川汇是基于 WPF 和 Microsoft Edge WebView2 的 Windows 多平台、多店铺桌面工作台。本版为 **0.2.1**；此前 0.1.19 等编号为内部开发记录。
+百川汇是基于 WPF 和 Microsoft Edge WebView2 的 Windows 多平台、多店铺桌面工作台。当前版本为 **0.2.2**；此前 0.1.19 等编号为内部开发记录。
 
 ## 项目解决什么问题
 
@@ -15,7 +15,7 @@
 | 多平台入口 | 内置拼多多、淘宝、京东、抖店、微信小店、快手小店、天猫、阿里巴巴（1688）八个平台入口 |
 | 同平台多店隔离 | 每家店铺使用独立 WebView2 资料目录；同一店铺的新页面共享该店会话；重命名保留店铺 ID 和原资料目录 |
 | 会话保存与恢复 | 页面加载后和运行中每 30 秒自动保存会话 Cookie 快照，正常关页和退出时再保存；恢复只补充缺失 Cookie，保留浏览器已有状态；快照由 Windows 当前用户加密保护 |
-| 多标签浏览 | 切换、拖动调整标签顺序、单独关闭页面，支持后退、前进、刷新和返回后台首页；平台新开的网页归属原店铺 |
+| 多标签浏览 | 顶部只显示当前店铺页面，记住各店最近页面；使用网页标题，子页面紧邻来源，关闭后返回来源；支持同店拖动、后退、前进、刷新和后台首页 |
 | 店铺定位与整理 | 按店名或平台名称搜索、筛选已打开店铺，支持拖动排序、分组、组内置顶或置底 |
 | 店铺辨识 | 平台 Logo、店名首字占位头像、本地图片头像，以及登录后自动识别并缓存平台已有头像 |
 | 本地管理 | 重命名、复制店名、编辑备注和标记；删除店铺后可从「最近删除」恢复原 ID 及资料 |
@@ -30,14 +30,14 @@
 
 ### 安装桌面版
 
-1. 在 [v0.2.1 Release](https://github.com/Yujay-Si/baichuan-store-workbench/releases/tag/v0.2.1) 按 CPU 架构下载安装包：x64 选择文件名含 `win-x64` 的 Setup.exe，ARM64 选择含 `win-arm64` 的 Setup.exe。
+1. 在 [v0.2.2 Release](https://github.com/Yujay-Si/baichuan-store-workbench/releases/tag/v0.2.2) 按 CPU 架构下载安装包：x64 选择文件名含 `win-x64` 的 Setup.exe，ARM64 选择含 `win-arm64` 的 Setup.exe。
 2. 运行安装向导。x64 包要求 Windows 10 1809 及以上，ARM64 包要求 Windows 11 及以上，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\BaichuanStoreWorkbench`，提供开始菜单快捷方式和可选桌面快捷方式。
 3. 安装包包含 .NET 8 运行时，无需单独安装 .NET。需要 Microsoft Edge WebView2 Runtime，缺失时由安装程序调用微软官方引导程序联网补齐，失败时会提示重试。
 4. 从开始菜单打开「百川汇」，按下方步骤添加店铺并由本人完成平台登录。访问商家后台需要联网。
 
-可以在 Windows「已安装的应用」中卸载。卸载保留 `%LOCALAPPDATA%\StoreWorkbench` 中的店铺资料，也不会卸载共享 WebView2 Runtime。安装程序尚未配置代码签名，Windows 可能提示未知发布者；Release 同时提供 `SHA256SUMS.txt` 校验文件。
+安装或卸载前，请从托盘菜单选择“完全退出”保存会话并结束程序。可以在 Windows「已安装的应用」中卸载。卸载保留 `%LOCALAPPDATA%\StoreWorkbench` 中的店铺资料，也不会卸载共享 WebView2 Runtime。安装程序尚未配置代码签名，Windows 可能提示未知发布者；Release 同时提供 `SHA256SUMS.txt` 校验文件。
 
-本版提供可编辑的安装位置、浏览窗口“新建文件夹”、协议页默认同意，以及沿用现有目录的原位升级与失败恢复。已安装 v0.1.0 的用户先手动运行本版安装包，此后可通过「帮助 → 检查更新」获取新版。历史 v0.1.0 Release 和 Tag 保持不变；详见[安装位置与升级](docs/安装位置与升级.md)。
+本版提供可编辑的安装位置、浏览窗口“新建文件夹”、协议页默认同意，以及沿用现有目录的原位升级与失败恢复。已安装 v0.1.0 的用户先手动运行本版安装包，此后可通过「帮助 → 检查更新」获取新版。本轮本机曾使用的 0.2.3～0.2.7 是未公开的内部试用编号，统一发布为正式 v0.2.2；内部试用版用户需手动运行正式安装包，正式 v0.2.1 用户可正常检查更新。历史 v0.1.0 Release 和 Tag 保持不变；详见[安装位置与升级](docs/安装位置与升级.md)。
 
 ### 从源码构建安装包
 
@@ -51,7 +51,7 @@
 ./scripts/build-release.ps1 -Runtime win-arm64
 ```
 
-如果 SDK 或编译器不在默认位置，可传入 `-DotnetPath` 和 `-InnoCompilerPath`。脚本会发布自包含应用、校验微软 WebView2 引导程序的数字签名、生成安装包与校验文件，输出至 `artifacts/releases/v0.2.1/<runtime>/`；其中 `app/百川汇.exe` 也可以在保留完整 app 目录时直接运行。
+如果 SDK 或编译器不在默认位置，可传入 `-DotnetPath` 和 `-InnoCompilerPath`。脚本会发布自包含应用、校验微软 WebView2 引导程序的数字签名、生成安装包与校验文件，输出至 `artifacts/releases/v0.2.2/<runtime>/`；其中 `app/百川汇.exe` 也可以在保留完整 app 目录时直接运行。
 
 `artifacts/`、`work/` 和构建缓存已被 Git 忽略，不随源码提交。源码不需要配置数据库、模型 API 或代理服务。打包脚本见 [build-release.ps1](scripts/build-release.ps1)，安装规则见 [安装脚本](installer/baichuan-store-workbench.iss)。
 
@@ -61,8 +61,8 @@
 
 1. 按安装方法启动程序。已有桌面「百川汇」快捷方式时，也可通过快捷方式打开。
 2. 点击「添加店铺」，选择平台卡片并填写便于区分的名称。同平台的每家店各添加一次。
-3. 点击「添加并登录」打开对应平台后台，按官方页面提示完成密码、扫码或验证码操作。已有店铺在左侧单击即可打开或切换后台；已打开的店铺直接复用原标签，长按拖动排序和右键管理仍保留。
-4. 通过左侧搜索或「已打开」筛选定位店铺，再用右侧顶部标签切换。按住顶部标签文字拖动，按插入位置提示松开即可调整顺序，按 Esc 取消；排序保留原网页，不重新加载。平台新开的网页会进入同一店铺下的新标签。点击标签右侧「×」保存会话并关闭该页；关闭未选中的标签时保留当前页面。关闭标签或退出工作台后，从店铺列表重新打开即可尝试继续使用原会话。
+3. 点击「添加并登录」打开对应平台后台，按官方页面提示完成密码、扫码或验证码操作。已有店铺在左侧单击即可打开或切换后台；已打开的店铺继续该店上次使用的页面，长按拖动排序和右键管理仍保留。
+4. 通过左侧搜索或「已打开」筛选定位店铺，右侧顶部只显示当前店铺的页面，并标明店名、平台和页面数量。按住顶部标签文字拖动，按插入位置提示松开即可调整顺序，按 Esc 取消；排序保留原网页，不重新加载。平台新开的网页紧邻来源页，标签显示网页实际标题；标题为空时使用“后台首页”或“功能页面”。点击标签右侧「×」保存会话并关闭该页；关闭当前子页面后回到来源页；来源已关闭时沿上级来源返回，或选择本店最近页面，最后再切换其他店铺。关闭未选中的标签时保留当前页面。“返回来源页”保留子页面，切换店铺直接点击左侧店铺列表。最近页面和来源关系仅在当前运行期间保留。关闭标签或退出工作台后，从店铺列表重新打开即可尝试继续使用原会话。
 5. 新增店铺默认自动同步该店在平台上已有的头像，完成登录并进入后台后识别；识别不到时继续显示占位头像。也可在左侧店铺项上右键，选择「设置店铺头像」并选取本地图片。手动设置或恢复默认头像会暂停自动同步；可右键启用「自动同步店铺头像」或点击「立即同步店铺头像」。头像右下角显示该平台 Logo。未设置头像时使用店名首字，平台 Logo 始终显示。
 
 6. 按住店铺卡片约 0.35 秒后移动鼠标，可拖动调整顺序；松开保存，按 Esc 取消。
@@ -74,6 +74,16 @@
 9. 「删除店铺…」确认后移入最近删除；通过「文件 → 最近删除」或列表右键入口恢复，沿用原 ID、头像、分组、备注和浏览器资料。原分组已移除时归入未分组。
 
 遇到登录页时，在对应店铺标签里重新验证。短时断网后可在该标签点击「刷新」。程序使用 WebView2 的正常浏览器存储，并关闭浏览器密码自动保存及通用自动填充；店铺清单不包含账户密码、验证码或 Cookie。
+
+## 系统托盘
+
+启动后在 Windows 通知区域显示百川汇图标。点击窗口右上角 ×、Alt+F4 或任务栏“关闭窗口”只收起窗口，现有店铺页面和后台会话保存继续运行。单击/双击托盘图标、右键“打开百川汇”，或再次启动程序，都可回到原窗口。最小化按钮仍最小化到任务栏。
+
+需要结束程序时，右键托盘图标选择“完全退出”，或选择“文件 → 完全退出百川汇”；保存失败会保留程序并显示提示。正常升级会保存后真正退出，Windows 结束会话时不拦住关机或注销。系统强制结束时不保证最后一刻的会话 Cookie 快照，运行中检查点和浏览器正常存储继续保留。
+
+图标可能位于任务栏右侧的“^”折叠菜单，显示位置由 Windows 管理。完全退出后图标消失，之后通过原程序入口启动。此功能不增加开机自启，不修改 Windows 图标可见性设置。
+
+部署/验证脚本需要退出正在运行的程序时，调用 `scripts/close-workbench.ps1` 中的 `Stop-WorkbenchGracefully`；不要再把 `CloseMainWindow()` 当作完全退出。
 
 ## 输入输出示例
 
@@ -129,7 +139,7 @@
 ## 构建与验证
 
 ```powershell
-dotnet publish src/StoreWorkbench/StoreWorkbench.csproj -c Release -o artifacts/百川汇-0.1.19 --source https://api.nuget.org/v3/index.json
+dotnet publish src/StoreWorkbench/StoreWorkbench.csproj -c Release -o artifacts/百川汇-0.2.2 --source https://api.nuget.org/v3/index.json
 dotnet build tests/SessionSmoke/SessionSmoke.csproj -c Release --source https://api.nuget.org/v3/index.json
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) ('workbench-smoke-' + [Guid]::NewGuid().ToString('N'))
 $smoke = Resolve-Path tests/SessionSmoke/bin/Release/net8.0-windows10.0.17763.0/SessionSmoke.exe
@@ -140,7 +150,10 @@ $smoke = Resolve-Path tests/SessionSmoke/bin/Release/net8.0-windows10.0.17763.0/
 & $smoke filtered (Join-Path $testRoot 'filtered')
 & $smoke tabs (Join-Path $testRoot 'tabs')
 & $smoke tabclose (Join-Path $testRoot 'tabclose')
+& $smoke tray (Join-Path $testRoot 'tray')
+& $smoke trayupdates (Join-Path $testRoot 'trayupdates')
 & $smoke taborder (Join-Path $testRoot 'taborder')
+& $smoke shoptabs (Join-Path $testRoot 'shoptabs')
 & $smoke sessionrestore (Join-Path $testRoot 'sessionrestore')
 & $smoke sessioncheckpoint (Join-Path $testRoot 'sessioncheckpoint')
 # 以下两项必须使用同一个全新隔离目录；第一项直接退出测试进程，跳过正常关窗保存
@@ -177,3 +190,5 @@ EXE 中文命名、弹窗样式及数据兼容检查见 [0.1.14 弹窗样式与E
 项目代码使用 [MIT License](LICENSE)。平台名称、Logo 及第三方资源的权利归原权利人，本项目的 MIT 声明不授予这些素材的第三方权利。平台图片来源记录见 [sources.json](src/StoreWorkbench/Assets/Platforms/sources.json)，公开分发前仍需核对适用的使用许可。
 
 `docs/` 中保留历史版本说明和验收结论；文中 `work/` 路径对应的原始截图、浏览器资料和运行记录已在项目之外归档，不随源码公开。公开安装版的发布说明见 [v0.1.0](docs/releases/v0.1.0.md)；此前内部版本的验证结论不等于所有平台在本版均完成真实账号验收。
+
+**0.2.2** 整合店铺页面归组、来源页返回、悬停提示修复、简洁界面与系统托盘常驻。功能、下载和边界见 [v0.2.2 说明](docs/releases/v0.2.2.md)，内部试用编号说明见 [本轮迭代记录](docs/development/2026-12-30-local-iterations.md)。

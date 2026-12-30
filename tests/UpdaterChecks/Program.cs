@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
@@ -101,7 +101,7 @@ internal static class Program
         {
             try { SemanticVersion.Parse(invalid); throw new InvalidOperationException("Bad SemVer accepted: " + invalid); } catch (FormatException) { }
         }
-        Check(SemanticVersion.Current.Value == "0.2.1", "The running assembly does not expose the actual 0.2.1 release version");
+        Check(SemanticVersion.Current.Value == "0.2.2", "The running assembly does not expose the actual 0.2.2 release version");
         Pass("SemVer numeric/prerelease/build metadata/large integer rules and actual assembly version");
 
         Check(UpdatePlatform.Runtime(Architecture.X64, 17763) == "win-x64", "x64 runtime selection");

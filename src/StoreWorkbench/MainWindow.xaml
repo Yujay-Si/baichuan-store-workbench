@@ -189,7 +189,7 @@
                             <MenuItem Header="打开本地数据文件夹" Click="OpenDataFolder" />
                             <MenuItem Header="最近删除" Click="ShowRecentlyDeleted" />
                             <Separator />
-                            <MenuItem Header="退出百川汇" Click="ExitWorkbench" />
+                            <MenuItem Header="完全退出百川汇" Click="ExitWorkbench" />
                         </MenuItem>
                         <MenuItem Header="编辑">
                             <MenuItem Header="搜索店铺" Click="FocusSearch" />
@@ -230,7 +230,7 @@
                     </StackPanel.Resources>
                     <Button x:Name="MinimizeButton" Content="&#xE921;" Click="MinimizeWindow" ToolTip="最小化" AutomationProperties.Name="最小化" />
                     <Button x:Name="MaximizeButton" Content="&#xE922;" Click="ToggleMaximize" ToolTip="最大化" AutomationProperties.Name="最大化" />
-                    <Button x:Name="CloseWindowButton" Content="&#xE8BB;" Click="ExitWorkbench" ToolTip="关闭百川汇" AutomationProperties.Name="关闭百川汇" />
+                    <Button x:Name="CloseWindowButton" Content="&#xE8BB;" Click="CloseWindow" ToolTip="关闭窗口" AutomationProperties.Name="关闭窗口" />
                 </StackPanel>
             </Grid>
         </Border>
@@ -332,7 +332,12 @@
                                         </Border>
                                     </Grid>
                                     <StackPanel VerticalAlignment="Center">
-                                        <StackPanel.ToolTip><TextBlock DataContext="{Binding Converter={StaticResource ShopAnnotation}}" Text="{Binding Hint}" TextWrapping="Wrap" MaxWidth="380" /></StackPanel.ToolTip>
+                                        <StackPanel.ToolTip>
+                                            <!-- ToolTip uses a separate popup tree; bind explicitly to the hovered shop. -->
+                                            <ToolTip DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}, Converter={StaticResource ShopAnnotation}}">
+                                                <TextBlock Text="{Binding Hint}" TextWrapping="Wrap" MaxWidth="380" />
+                                            </ToolTip>
+                                        </StackPanel.ToolTip>
                                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{Binding Platform.Name}" FontSize="11" Margin="0,2,0,0" Foreground="#665E80" />
                                         <TextBlock DataContext="{Binding Converter={StaticResource ShopAnnotation}}" Text="{Binding Mark}" FontSize="10" Foreground="#8B5C9D" Margin="0,3,0,0">
@@ -370,22 +375,23 @@
         <DockPanel Grid.Column="2">
             <Border DockPanel.Dock="Top" Background="#252638" CornerRadius="10,10,0,0" Padding="10,8,10,7">
                 <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button x:Name="ReturnToSourceButton" Content="返回来源页" Click="ReturnToSource" IsEnabled="False"
+                                    Style="{StaticResource DarkButton}" ToolTip="回到打开当前页面的来源页，保留当前页面" />
+                        </StackPanel>
+                        <TextBlock x:Name="CurrentShop" Text="从左侧选择店铺" Foreground="#E6E1FF" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="4,0,10,0" />
+                    </DockPanel>
                     <TabControl x:Name="Pages" DockPanel.Dock="Top" Visibility="Collapsed" SelectionChanged="SwitchPage"
                                 AllowDrop="True" PreviewMouseLeftButtonDown="PageTabMouseDown" PreviewMouseMove="PageTabMouseMove"
                                 PreviewMouseLeftButtonUp="PageTabMouseUp" DragOver="PageTabDragOver" Drop="PageTabDrop" DragLeave="PageTabDragLeave"
-                                ItemContainerStyle="{StaticResource BrowserTab}" AutomationProperties.Name="已打开的店铺页面">
+                                ItemContainerStyle="{StaticResource BrowserTab}" AutomationProperties.Name="当前店铺的页面">
                         <TabControl.Template>
                             <ControlTemplate TargetType="TabControl"><TabPanel IsItemsHost="True" /></ControlTemplate>
                         </TabControl.Template>
                     </TabControl>
-                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
-                        <Button Content="后退" Click="GoBack" Style="{StaticResource DarkButton}" />
-                        <Button Content="前进" Click="GoForward" Style="{StaticResource DarkButton}" />
-                        <Button Content="刷新" Click="ReloadPage" Style="{StaticResource DarkButton}" />
-                        <Button Content="后台首页" Click="GoHome" Style="{StaticResource DarkButton}" />
-                        <Button Content="关闭页面" Click="CloseSelectedPage" Style="{StaticResource DarkButton}" />
-                    </StackPanel>
-                    <TextBlock x:Name="PageStatus" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"
+                    <TextBlock x:Name="PageStatus" Margin="4,1,0,0" FontSize="11" TextTrimming="CharacterEllipsis"
                                VerticalAlignment="Center" Foreground="#CFCCE7" />
                 </DockPanel>
             </Border>

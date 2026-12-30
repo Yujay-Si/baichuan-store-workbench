@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
@@ -117,21 +117,11 @@ public partial class MainWindow
     {
         WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
     }
-    private void ExitWorkbench(object sender, RoutedEventArgs e) => Close();
+    private void ExitWorkbench(object sender, RoutedEventArgs e) => RequestExit();
 
     private void ShowUsage(object sender, RoutedEventArgs e) =>
-        NoticeDialog.Show(this, "添加店铺后，在官方页面完成登录或验证。同平台不同店铺请分别添加。\n\n" +
-            "新增店铺默认自动同步平台已有头像：完成登录并进入商家后台后识别、缓存，未登录或未识别时保留占位头像。手动设置或恢复默认头像会暂停自动同步，可右键重新启用或立即同步。\n\n" +
-            "单击左侧店铺即可打开或切换到对应店铺后台，顶部标签用于切换页面。搜索可以按店名或平台筛选。\n\n" +
-            "按住顶部标签文字拖动，可调整已打开页面的前后顺序；根据插入位置提示松开，按 Esc 可取消。排序保留原网页，标签右侧 × 仍用于关闭。\n\n" +
-            "右键店铺可打开或切换后台、刷新或返回首页、重命名、设置或恢复头像、复制名称、编辑备注和标记、移动到组内顶部或底部，或关闭该店铺的全部页面。\n\n" +
-            "删除店铺会先确认并保存会话，再移入“最近删除”。从“文件 → 最近删除”或列表右键入口可恢复，保留原店铺 ID 和浏览器资料。\n\n" +
-            "店铺卡片按住鼠标左键约 0.35 秒后移动，即可拖动排序；看到落点提示后松开，按 Esc 可取消。\n\n" +
-            "右键店铺列表可新建分组；右键店铺选择“移至分组”，或直接拖到分组标题上归组。单击分组标题可折叠或展开。\n\n" +
-            "右键分组标题可重命名或移除分组，移除时店铺回到“未分组”。顺序和分组会本地保存。\n\n" +
-            "左右拖动列表与后台之间的分隔线，可调整两侧区域大小，松开后自动保存，下次启动恢复上次比例。点击左上角按钮可收起列表，再展开时保留调整的比例；通过“编辑 → 搜索店铺”可重新展开并搜索。\n\n" +
-            "通过“视图”菜单后退、前进、刷新或关闭当前页面。\n\n" +
-            "拖动顶部空白区域可移动窗口，双击可最大化或还原。退出时会保存店铺会话，登录有效期由平台决定。",
+        NoticeDialog.Show(this, "百川汇是一款多平台、多店铺管理工具，将各店铺的官方后台集中在一个窗口中，方便切换和日常操作。\n\n" +
+            "不同店铺使用独立的登录会话，便于同时管理多个店铺。",
             "百川汇 · 使用说明", warning: false);
 
     private void ShowAbout(object sender, RoutedEventArgs e) =>

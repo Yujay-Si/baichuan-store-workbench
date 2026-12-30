@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
@@ -24,8 +24,8 @@ internal static partial class Program
         {
             var first = await Add(a, true);
             var popup = await Add(a, false);
-            var second = await Add(b, true);
-            var third = await Add(c, true);
+            var second = await Add(a, false);
+            var third = await Add(a, false);
             var closeButton = ((DockPanel)first.Tab.Header).Children.OfType<Button>().Single();
             tabs.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
                 { RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent, Source = closeButton });
@@ -51,7 +51,7 @@ internal static partial class Program
                 throw new InvalidOperationException("Drag cancellation left an insertion mark.");
             Console.WriteLine("PASS label drag arming/release, close-button exclusion, insertion feedback and cancellation without reorder");
             await first.View.CoreWebView2.ExecuteScriptAsync("document.cookie='tab-order=A; path=/'; localStorage.setItem('tab-order','A')");
-            await second.View.CoreWebView2.ExecuteScriptAsync("document.cookie='tab-order=B; path=/'; localStorage.setItem('tab-order','B')");
+            await second.View.CoreWebView2.ExecuteScriptAsync("document.cookie='tab-order=A; path=/'; localStorage.setItem('tab-order','A')");
             var browsers = host.Children.Cast<object>().ToArray();
             var navigations = 0;
             foreach (WebView2 view in browsers) view.CoreWebView2.NavigationStarting += (_, _) => navigations++;
@@ -72,11 +72,11 @@ internal static partial class Program
                 throw new InvalidOperationException("Reordering changed the active page or recreated/reloaded a browser.");
             if (await first.View.CoreWebView2.ExecuteScriptAsync("localStorage.getItem('tab-order')") != "\"A\""
                 || await popup.View.CoreWebView2.ExecuteScriptAsync("localStorage.getItem('tab-order')") != "\"A\""
-                || await second.View.CoreWebView2.ExecuteScriptAsync("localStorage.getItem('tab-order')") != "\"B\"")
+                || await second.View.CoreWebView2.ExecuteScriptAsync("localStorage.getItem('tab-order')") != "\"A\"")
                 throw new InvalidOperationException("Reordering lost or mixed store data.");
             if (await first.View.CoreWebView2.ExecuteScriptAsync("document.cookie.includes('tab-order=A')") != "true"
                 || await popup.View.CoreWebView2.ExecuteScriptAsync("document.cookie.includes('tab-order=A')") != "true"
-                || await second.View.CoreWebView2.ExecuteScriptAsync("document.cookie.includes('tab-order=B')") != "true")
+                || await second.View.CoreWebView2.ExecuteScriptAsync("document.cookie.includes('tab-order=A')") != "true")
                 throw new InvalidOperationException("Reordering lost or mixed store cookies.");
             Console.WriteLine("PASS tab drag left/right, popup reorder, self-drop, active page and original browser/session preservation");
 

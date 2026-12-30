@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Windows;
@@ -23,7 +23,7 @@ internal static partial class Program
         }
     }
 
-    private static async Task VerifyUpdateExitAsync(string directory, Uri origin)
+    private static async Task VerifyUpdateExitAsync(string directory, Uri origin, bool enableTray = false)
     {
         UpdateDiagnostics.DirectoryOverride = Path.Combine(directory, "logs");
         var registry = new StoreRegistry(directory);
@@ -34,6 +34,7 @@ internal static partial class Program
         var details = File.ReadAllBytes(Path.Combine(directory, "shop-details.json"));
         var window = new MainWindow(registry, new ShopBrowserSessions(directory));
         window.Show();
+        if (enableTray) EnableTestTray(window, Guid.NewGuid());
         var add = typeof(MainWindow).GetMethod("AddPage", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var initialize = typeof(MainWindow).GetMethod("InitializePageAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
         WebView2? browser = null;
@@ -112,7 +113,7 @@ internal static partial class Program
             if (!window.HasClosed)
             {
                 var closed = new TaskCompletionSource(); window.Closed += (_, _) => closed.TrySetResult();
-                window.Close(); await closed.Task.WaitAsync(TimeSpan.FromSeconds(15));
+                if (enableTray) TrayMethod(window, "RequestExit"); else window.Close(); await closed.Task.WaitAsync(TimeSpan.FromSeconds(15));
             }
             UpdateDiagnostics.DirectoryOverride = null;
         }

@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
@@ -95,17 +95,17 @@ internal static partial class Program
             Menu(context, "切换到店铺").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             context.IsOpen = false;
             await Task.Delay(80);
-            if (tabs.Items.Count != oldCount || !first.IsVisible || other.IsVisible)
+            if (tabs.Items.Count != oldCount || !popup.IsVisible || first.IsVisible || other.IsVisible)
                 throw new InvalidOperationException("Switching shop opened duplicate tabs or selected the wrong shop.");
 
             var reloads = 0;
-            first.CoreWebView2.NavigationStarting += (_, e) => { if (e.Uri.StartsWith(origin.AbsoluteUri)) reloads++; };
+            popup.CoreWebView2.NavigationStarting += (_, e) => { if (e.Uri.StartsWith(origin.AbsoluteUri)) reloads++; };
             context = await Open(a.Id);
             Menu(context, "刷新当前页面").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             context.IsOpen = false;
             await Until(() => reloads > 0);
             var homes = 0;
-            first.CoreWebView2.NavigationStarting += (_, e) =>
+            popup.CoreWebView2.NavigationStarting += (_, e) =>
             {
                 if (e.Uri == a.Platform.Home.AbsoluteUri) { homes++; e.Cancel = true; }
             };

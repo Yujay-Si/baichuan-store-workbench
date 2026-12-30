@@ -52,6 +52,18 @@ jobs:
           dotnet-version: 8.0.428
       - name: Prepare signed official installer compiler
         run: ./scripts/prepare-windows-build-tools.ps1
+      - name: Ensure a notification area is available for tray validation
+        run: |
+          Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class TrayShellProbe { [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string className, string title); }'
+          if ([TrayShellProbe]::FindWindow('Shell_TrayWnd', $null) -eq [IntPtr]::Zero) {
+            Start-Process (Join-Path $env:WINDIR 'explorer.exe') -WindowStyle Hidden
+            $deadline = (Get-Date).AddSeconds(30)
+            do { Start-Sleep -Milliseconds 250 }
+            until ([TrayShellProbe]::FindWindow('Shell_TrayWnd', $null) -ne [IntPtr]::Zero -or (Get-Date) -ge $deadline)
+          }
+          if ([TrayShellProbe]::FindWindow('Shell_TrayWnd', $null) -eq [IntPtr]::Zero) {
+            throw 'The native runner has no Windows notification area; tray validation cannot be claimed.'
+          }
       - name: Build self-contained native installer
         run: |
           $source = Join-Path $env:GITHUB_WORKSPACE 'work/product'
