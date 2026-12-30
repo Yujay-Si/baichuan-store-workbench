@@ -41,12 +41,6 @@ if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) {
 }
 foreach ($attempt in 1..3) {
     [NotificationAreaProbe]::Run()
-    if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') {
-        & (Join-Path $env:WINDIR 'System32/tscon.exe') $session /dest:console
-        Write-Output "CI console attachment exit=$LASTEXITCODE"
-        Start-Sleep -Seconds 3
-        [NotificationAreaProbe]::Run()
-    }
     if ($attempt -lt 3) { Start-Sleep -Seconds 5 }
 }
 if ($env:GITHUB_ACTIONS -eq 'true') {
@@ -61,6 +55,12 @@ if ($env:GITHUB_ACTIONS -eq 'true') {
     Start-Process (Join-Path $env:WINDIR 'explorer.exe') -WindowStyle Hidden
     Start-Sleep -Seconds 10
     [NotificationAreaProbe]::Run()
+    if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') {
+        & (Join-Path $env:WINDIR 'System32/tscon.exe') $session /dest:console
+        Write-Output "CI console attachment exit=$LASTEXITCODE"
+        Start-Sleep -Seconds 3
+        [NotificationAreaProbe]::Run()
+    }
     $nativeRoot = Join-Path $env:RUNNER_TEMP 'notification-native-probe'
     New-Item -ItemType Directory -Path $nativeRoot -Force | Out-Null
     @'
