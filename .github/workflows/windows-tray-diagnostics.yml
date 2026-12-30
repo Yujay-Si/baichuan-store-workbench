@@ -1,0 +1,19 @@
+name: Native Windows notification area diagnostics
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/release-v*']
+    paths: ['scripts/test-notification-area.ps1', '.github/workflows/windows-tray-diagnostics.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - shell: pwsh
+        run: ./scripts/test-notification-area.ps1
