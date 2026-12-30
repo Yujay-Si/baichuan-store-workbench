@@ -41,6 +41,12 @@ if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) {
 }
 foreach ($attempt in 1..3) {
     [NotificationAreaProbe]::Run()
+    if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') {
+        & (Join-Path $env:WINDIR 'System32/tscon.exe') $session /dest:console
+        Write-Output "CI console attachment exit=$LASTEXITCODE"
+        Start-Sleep -Seconds 3
+        [NotificationAreaProbe]::Run()
+    }
     if ($attempt -lt 3) { Start-Sleep -Seconds 5 }
 }
 if ($env:GITHUB_ACTIONS -eq 'true') {
