@@ -4,6 +4,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.IO;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
 using Microsoft.Web.WebView2.Core;
@@ -15,7 +16,7 @@ internal static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        if (args.Length != 2 || args[0] is not ("trayunavailable" or "tray" or "trayupdates" or "shoptooltips" or "shoptabs" or "taborder" or "singleclick" or "sessioncrashwrite" or "sessioncrashread" or "sessioncheckpoint" or "sessionrestore" or "write" or "read" or "routes" or "tabs" or "tabclose" or "filtered" or "chrome" or "splitter" or "updates" or "picker" or "tmallroute" or "logo" or "menus" or "sidebar" or "shopactions" or "avatars" or "avatar-live" or "avatar-live-taobao"))
+        if (args.Length != 2 || args[0] is not ("httpserver" or "trayunavailable" or "tray" or "trayupdates" or "shoptooltips" or "shoptabs" or "taborder" or "singleclick" or "sessioncrashwrite" or "sessioncrashread" or "sessioncheckpoint" or "sessionrestore" or "write" or "read" or "routes" or "tabs" or "tabclose" or "filtered" or "chrome" or "splitter" or "updates" or "picker" or "tmallroute" or "logo" or "menus" or "sidebar" or "shopactions" or "avatars" or "avatar-live" or "avatar-live-taobao"))
             return 2;
 
         Directory.CreateDirectory(args[1]);
@@ -40,7 +41,9 @@ internal static partial class Program
         {
             try
             {
-                if (args[0] == "trayunavailable")
+                if (args[0] == "httpserver")
+                    await VerifyHttpPreconnectAsync(origin);
+                else if (args[0] == "trayunavailable")
                     await VerifyUnavailableTrayAsync(args[1]);
                 else if (args[0] == "tray")
                     await VerifyTrayAsync(args[1], origin);
@@ -819,21 +822,56 @@ internal static partial class Program
 
     private static async Task ServeAsync(TcpListener server, CancellationToken token)
     {
+        var requests = new List<Task>();
         try
         {
             while (true)
             {
-                using var connection = await server.AcceptTcpClientAsync(token).ConfigureAwait(false);
-                using var stream = connection.GetStream();
-                var buffer = new byte[8192];
-                await stream.ReadAsync(buffer, token).ConfigureAwait(false);
-                const string body = "<!doctype html><title>Session smoke</title>";
-                var response = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}");
-                await stream.WriteAsync(response, token).ConfigureAwait(false);
+                var connection = await server.AcceptTcpClientAsync(token).ConfigureAwait(false);
+                // Chromium opens speculative idle TCP connections. Reading one inline would
+                // block every later request, producing random browser/navigation timeouts.
+                requests.Add(RespondAsync(connection));
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
         }
+        finally { await Task.WhenAll(requests).ConfigureAwait(false); }
+
+        async Task RespondAsync(TcpClient connection)
+        {
+            using (connection)
+            using (var request = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                request.CancelAfter(TimeSpan.FromSeconds(5));
+                try
+                {
+                    using var stream = connection.GetStream();
+                    var buffer = new byte[8192];
+                    if (await stream.ReadAsync(buffer, request.Token).ConfigureAwait(false) == 0) return;
+                    const string body = "<!doctype html><title>Session smoke</title>";
+                    var response = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}");
+                    await stream.WriteAsync(response, request.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (request.IsCancellationRequested)
+                { if (!token.IsCancellationRequested) Console.WriteLine("INFO expired idle local HTTP preconnection"); }
+                catch (IOException error)
+                { Console.WriteLine($"INFO local HTTP peer closed: {error.GetType().Name}"); }
+            }
+        }
+    }
+
+    private static async Task VerifyHttpPreconnectAsync(Uri origin)
+    {
+        using var firstIdle = new TcpClient();
+        using var secondIdle = new TcpClient();
+        await firstIdle.ConnectAsync(origin.Host, origin.Port);
+        await secondIdle.ConnectAsync(origin.Host, origin.Port);
+        using var client = new HttpClient();
+        var responses = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => client.GetStringAsync(origin)))
+            .WaitAsync(TimeSpan.FromSeconds(3));
+        if (responses.Any(body => !body.Contains("<title>Session smoke</title>")))
+            throw new InvalidOperationException("Local HTTP fixture returned an unexpected document.");
+        Console.WriteLine("PASS idle Chromium preconnections do not block concurrent local HTTP requests");
     }
 }
