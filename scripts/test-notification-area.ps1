@@ -43,3 +43,13 @@ foreach ($attempt in 1..3) {
     [NotificationAreaProbe]::Run()
     if ($attempt -lt 3) { Start-Sleep -Seconds 5 }
 }
+if ($env:GITHUB_ACTIONS -eq 'true') {
+    # Hosted images can contain a stale Explorer notification host. Only reset this
+    # disposable CI session, never a developer's or user's live desktop.
+    $session = (Get-Process -Id $PID).SessionId
+    Write-Output "CI process session=$session; restarting only its Explorer for recovery probe"
+    Get-Process explorer -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session | Stop-Process -Force
+    Start-Process (Join-Path $env:WINDIR 'explorer.exe') -WindowStyle Hidden
+    Start-Sleep -Seconds 10
+    [NotificationAreaProbe]::Run()
+}
