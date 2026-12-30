@@ -157,6 +157,7 @@ internal static partial class Program
             Console.WriteLine("PASS cancelled explicit exit resets close-to-tray behavior; tray menu Open restores the existing window");
 
             var popupField = icon.GetType().GetField("contextMenu", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            await PrepareTrayClick(window);
             window.Close();
             await Until(() => !window.IsVisible);
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
@@ -168,6 +169,7 @@ internal static partial class Program
             if (!ActivateExisting()) throw new InvalidOperationException("Activation failed while tray menu was open.");
             await Until(() => window.IsVisible && !actualMenu.IsOpen);
             await TrayMenuClosed(actualMenu);
+            await PrepareTrayClick(window);
             window.Close();
             await Until(() => !window.IsVisible);
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
@@ -177,6 +179,7 @@ internal static partial class Program
             actualMenu.Items.OfType<MenuItem>().First().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             await Until(() => window.IsVisible);
             await TrayMenuClosed(actualMenu);
+            await PrepareTrayClick(window);
             window.Close();
             await Until(() => !window.IsVisible);
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
@@ -272,9 +275,25 @@ internal static partial class Program
     private static Task TrayMenuClosed(ContextMenu menu) => Until(() => !menu.IsOpen
         && (PresentationSource.FromVisual(menu) is not HwndSource source || !TrayWindowVisible(source.Handle)));
 
+    private static async Task PrepareTrayClick(MainWindow window)
+    {
+        // Synthetic Shell callbacks do not carry the foreground permission of a real
+        // user click. Establish that input precondition only on the disposable CI desktop.
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
+        TrayKeyboardEvent(0x12, 0, 0, UIntPtr.Zero);
+        TrayKeyboardEvent(0x12, 0, 2, UIntPtr.Zero);
+        var handle = new WindowInteropHelper(window).Handle;
+        TraySetForeground(handle);
+        await Until(() => TrayGetForeground() == handle);
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+    }
+
     [StructLayout(LayoutKind.Sequential)] private struct TrayIdentifier { internal uint Size; internal IntPtr Window; internal uint Id; internal Guid Guid; }
     [StructLayout(LayoutKind.Sequential)] private struct TrayRect { internal int Left, Top, Right, Bottom; }
     [DllImport("shell32.dll", EntryPoint = "Shell_NotifyIconGetRect")] private static extern int ShellNotifyIconGetRect(ref TrayIdentifier identifier, out TrayRect rect);
     [DllImport("user32.dll", EntryPoint = "SendMessageW")] private static extern IntPtr TraySendMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll", EntryPoint = "IsWindowVisible")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool TrayWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll", EntryPoint = "keybd_event")] private static extern void TrayKeyboardEvent(byte key, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll", EntryPoint = "SetForegroundWindow")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool TraySetForeground(IntPtr hwnd);
+    [DllImport("user32.dll", EntryPoint = "GetForegroundWindow")] private static extern IntPtr TrayGetForeground();
 }
