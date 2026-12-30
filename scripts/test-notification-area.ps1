@@ -52,4 +52,35 @@ if ($env:GITHUB_ACTIONS -eq 'true') {
     Start-Process (Join-Path $env:WINDIR 'explorer.exe') -WindowStyle Hidden
     Start-Sleep -Seconds 10
     [NotificationAreaProbe]::Run()
+    $nativeRoot = Join-Path $env:RUNNER_TEMP 'notification-native-probe'
+    New-Item -ItemType Directory -Path $nativeRoot -Force | Out-Null
+    @'
+#define UNICODE
+#include <windows.h>
+#include <shellapi.h>
+#include <iostream>
+int main() {
+    HWND window = CreateWindowExW(0,L"STATIC",L"Native CI notification probe",0,0,0,20,20,nullptr,nullptr,nullptr,nullptr);
+    NOTIFYICONDATAW data{};
+    data.cbSize=sizeof(data); data.hWnd=window; data.uID=72;
+    data.uFlags=NIF_ICON|NIF_TIP|NIF_MESSAGE; data.uCallbackMessage=WM_APP+71;
+    data.hIcon=LoadIconW(nullptr,IDI_APPLICATION); wcscpy_s(data.szTip,L"Native CI probe");
+    BOOL added=Shell_NotifyIconW(NIM_ADD,&data);
+    std::cout << "NATIVE sizeof=" << sizeof(data) << " add=" << added << " error=" << GetLastError() << std::endl;
+    if(added) Shell_NotifyIconW(NIM_DELETE,&data);
+    DestroyWindow(window);
+}
+'@ | Set-Content -LiteralPath (Join-Path $nativeRoot 'probe.cpp') -Encoding ascii
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+    $vs = & $vswhere -latest -property installationPath
+    $arch = if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'arm64' } else { 'x64' }
+    @(
+        "call `"$vs/Common7/Tools/VsDevCmd.bat`" -arch=$arch -host_arch=$arch",
+        'cl /nologo /EHsc probe.cpp /Fe:probe.exe user32.lib shell32.lib',
+        'if errorlevel 1 exit /b %errorlevel%',
+        'probe.exe'
+    ) | Set-Content -LiteralPath (Join-Path $nativeRoot 'build.cmd') -Encoding ascii
+    Push-Location $nativeRoot
+    try { & cmd.exe /d /c build.cmd; if ($LASTEXITCODE -ne 0) { throw 'Native diagnostic failed to build/run' } }
+    finally { Pop-Location }
 }
