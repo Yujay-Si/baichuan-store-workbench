@@ -122,7 +122,13 @@ try {
             if (-not $ready) { Start-Sleep -Milliseconds 150 }
         } until ($ready -or (Get-Date) -ge $deadline)
         $report['tray_icon_registered'] = [bool]$ready
-        if (-not $ready) { throw 'The installed app did not register its system tray icon.' }
+        if (-not $ready) {
+            $message = $window.FindFirst([Windows.Automation.TreeScope]::Descendants,
+                [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, 'MessageText'))
+            $report['tray_startup_detail'] = if ($message) { $message.Current.Name } else { 'No tray error dialog was found.' }
+            $report['close_button_name'] = if ($close) { $close.Current.Name } else { 'Missing CloseWindowButton.' }
+            throw ('The installed app did not register its system tray icon. ' + $report['tray_startup_detail'])
+        }
     }
     . (Join-Path $PSScriptRoot 'close-workbench.ps1')
     Stop-WorkbenchGracefully -Process $app

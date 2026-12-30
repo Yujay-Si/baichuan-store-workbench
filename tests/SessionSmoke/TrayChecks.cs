@@ -21,6 +21,10 @@ internal static partial class Program
         EnableTestTray(window, identity);
         var hwnd = new WindowInteropHelper(window).Handle;
         var icon = typeof(MainWindow).GetField("trayIcon", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;
+        EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent,
+            new RoutedEventHandler((_, _) => Console.WriteLine($"INFO tray popup opened; ownerActive={window.IsActive}; ownerVisible={window.IsVisible}")));
+        EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.ClosedEvent,
+            new RoutedEventHandler((_, _) => Console.WriteLine($"INFO tray popup closed; ownerActive={window.IsActive}; ownerVisible={window.IsVisible}")));
         var activationType = typeof(MainWindow).Assembly.GetType("StoreWorkbench.TrayActivation")!;
         var channel = (string)activationType.GetProperty("DefaultName", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)! + "." + identity.ToString("N");
         bool ActivateExisting() => (bool)activationType.GetMethod("TryActivate", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [channel])!;
@@ -135,6 +139,7 @@ internal static partial class Program
                 throw new InvalidOperationException("Tray popup has unexpected menu items.");
             if (!ActivateExisting()) throw new InvalidOperationException("Activation failed while tray menu was open.");
             await Until(() => window.IsVisible && !actualMenu.IsOpen);
+            await TrayMenuClosed(actualMenu);
             window.Close();
             await Until(() => !window.IsVisible);
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
@@ -143,6 +148,7 @@ internal static partial class Program
             actualMenu = (ContextMenu)popupField.GetValue(icon)!;
             actualMenu.Items.OfType<MenuItem>().First().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             await Until(() => window.IsVisible);
+            await TrayMenuClosed(actualMenu);
             window.Close();
             await Until(() => !window.IsVisible);
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
@@ -235,9 +241,12 @@ internal static partial class Program
         typeof(MainWindow).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, null);
     private static void ExecuteTrayCommand(object icon, uint command) =>
         icon.GetType().GetMethod("ExecuteCommand", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(icon, [command]);
+    private static Task TrayMenuClosed(ContextMenu menu) => Until(() => !menu.IsOpen
+        && (PresentationSource.FromVisual(menu) is not HwndSource source || !TrayWindowVisible(source.Handle)));
 
     [StructLayout(LayoutKind.Sequential)] private struct TrayIdentifier { internal uint Size; internal IntPtr Window; internal uint Id; internal Guid Guid; }
     [StructLayout(LayoutKind.Sequential)] private struct TrayRect { internal int Left, Top, Right, Bottom; }
     [DllImport("shell32.dll", EntryPoint = "Shell_NotifyIconGetRect")] private static extern int ShellNotifyIconGetRect(ref TrayIdentifier identifier, out TrayRect rect);
     [DllImport("user32.dll", EntryPoint = "SendMessageW")] private static extern IntPtr TraySendMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", EntryPoint = "IsWindowVisible")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool TrayWindowVisible(IntPtr hwnd);
 }
