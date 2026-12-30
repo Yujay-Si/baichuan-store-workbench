@@ -20,6 +20,7 @@ internal static partial class Program
         var window = new MainWindow(registry, new ShopBrowserSessions(directory)) { Width = 1000, Height = 700 };
         window.Show();
         window.Activate();
+        await PrepareForegroundInput(window);
         try
         {
             var list = (ListBox)window.FindName("ShopList");

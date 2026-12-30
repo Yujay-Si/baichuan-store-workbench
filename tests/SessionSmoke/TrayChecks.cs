@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -157,7 +157,7 @@ internal static partial class Program
             Console.WriteLine("PASS cancelled explicit exit resets close-to-tray behavior; tray menu Open restores the existing window");
 
             var popupField = icon.GetType().GetField("contextMenu", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            await PrepareTrayClick(window);
+            await PrepareForegroundInput(window);
             window.Close();
             await Until(() => !window.IsVisible);
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
@@ -169,7 +169,7 @@ internal static partial class Program
             if (!ActivateExisting()) throw new InvalidOperationException("Activation failed while tray menu was open.");
             await Until(() => window.IsVisible && !actualMenu.IsOpen);
             await TrayMenuClosed(actualMenu);
-            await PrepareTrayClick(window);
+            await PrepareForegroundInput(window);
             window.Close();
             await Until(() => !window.IsVisible);
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
@@ -179,7 +179,7 @@ internal static partial class Program
             actualMenu.Items.OfType<MenuItem>().First().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             await Until(() => window.IsVisible);
             await TrayMenuClosed(actualMenu);
-            await PrepareTrayClick(window);
+            await PrepareForegroundInput(window);
             window.Close();
             await Until(() => !window.IsVisible);
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
@@ -276,7 +276,7 @@ internal static partial class Program
     private static Task TrayMenuClosed(ContextMenu menu) => Until(() => !menu.IsOpen
         && (PresentationSource.FromVisual(menu) is not HwndSource source || !TrayWindowVisible(source.Handle)));
 
-    private static async Task PrepareTrayClick(MainWindow window)
+    private static async Task PrepareForegroundInput(MainWindow window)
     {
         // Synthetic Shell callbacks do not carry the foreground permission of a real
         // user click. Establish that input precondition only on the disposable CI desktop.
