@@ -11,6 +11,30 @@ using StoreWorkbench;
 
 internal static partial class Program
 {
+    private static async Task VerifyUnavailableTrayAsync(string directory)
+    {
+        var window = new MainWindow(new StoreRegistry(directory), new ShopBrowserSessions(directory));
+        window.Show();
+        try
+        {
+            try
+            {
+                EnableTestTray(window, Guid.NewGuid());
+                throw new InvalidOperationException("Host capability changed: native tray works; run the full tray suite instead.");
+            }
+            catch (TargetInvocationException error) when (error.InnerException is InvalidOperationException
+                && error.InnerException.Message.Contains("无法向 Windows 注册")) { }
+            if (!window.IsVisible || window.HasClosed
+                || typeof(MainWindow).GetField("trayIcon", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window) is not null
+                || typeof(MainWindow).GetField("trayActivation", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window) is not null)
+                throw new InvalidOperationException("Tray failure leaked a registration or hid the main window.");
+            window.Close();
+            await Until(() => window.HasClosed);
+            Console.WriteLine("PASS unavailable native notification area leaves window visible, releases tray resources and ordinary close exits instead of hiding");
+        }
+        finally { if (!window.HasClosed) { TrayMethod(window, "RequestExit"); await Until(() => window.HasClosed); } }
+    }
+
     private static async Task VerifyTrayAsync(string directory, Uri origin)
     {
         var registry = new StoreRegistry(directory);

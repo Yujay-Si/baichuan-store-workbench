@@ -103,6 +103,9 @@ try {
     }
     $report.install = 'passed'
     $report.installed_version = (Get-Item -LiteralPath $appExe).VersionInfo.ProductVersion
+    . (Join-Path $PSScriptRoot 'notification-area-capability.ps1')
+    $notificationAreaAvailable = [NotificationAreaCapability]::Check()
+    $report['host_notification_area_available'] = $notificationAreaAvailable
     $app = Start-Process -FilePath $appExe -PassThru
     $deadline = (Get-Date).AddSeconds(45)
     do { Start-Sleep -Milliseconds 250; $app.Refresh(); if ($app.HasExited) { throw 'Application exited during startup.' } }
@@ -119,15 +122,26 @@ try {
             $close = $window.FindFirst([Windows.Automation.TreeScope]::Descendants,
                 [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, 'CloseWindowButton'))
             $ready = $close -and $close.Current.Name -eq '收起到系统托盘'
+            $fallbackNotice = $window.FindFirst([Windows.Automation.TreeScope]::Descendants,
+                [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, 'MessageText'))
             if (-not $ready) { Start-Sleep -Milliseconds 150 }
-        } until ($ready -or (Get-Date) -ge $deadline)
+        } until ($ready -or (-not $notificationAreaAvailable -and $fallbackNotice) -or (Get-Date) -ge $deadline)
         $report['tray_icon_registered'] = [bool]$ready
         if (-not $ready) {
             $message = $window.FindFirst([Windows.Automation.TreeScope]::Descendants,
                 [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, 'MessageText'))
             $report['tray_startup_detail'] = if ($message) { $message.Current.Name } else { 'No tray error dialog was found.' }
             $report['close_button_name'] = if ($close) { $close.Current.Name } else { 'Missing CloseWindowButton.' }
-            throw ('The installed app did not register its system tray icon. ' + $report['tray_startup_detail'])
+            if ($notificationAreaAvailable -or $report['tray_startup_detail'] -notlike '*系统托盘暂不可用*') {
+                throw ('The installed app did not register its system tray icon. ' + $report['tray_startup_detail'])
+            }
+            if ($close.Current.Name -eq '收起到系统托盘') { throw 'Unavailable tray left hide-to-tray enabled.' }
+            $dismiss = $window.FindFirst([Windows.Automation.TreeScope]::Descendants,
+                [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, '关闭提示窗口'))
+            if (-not $dismiss) { throw 'Tray fallback notice cannot be dismissed.' }
+            $dismiss.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            $report['tray_fallback'] = 'Unavailable host detected with an independent stock icon; installed app warns, remains visible and exits normally.'
+            $report.not_verified += 'Tray registration, menu and tray-update exit on this host: independent stock-icon registration also fails.'
         }
     }
     . (Join-Path $PSScriptRoot 'close-workbench.ps1')
@@ -178,7 +192,9 @@ try {
         $modes += @('sessionrestore','sessioncheckpoint','sessioncrashwrite','sessioncrashread','singleclick','taborder')
     }
     if ([version]$report.installed_version -ge [version]'0.2.2') {
-        $modes += @('shoptabs','shoptooltips','tray','trayupdates')
+        $modes += @('shoptabs','shoptooltips')
+        if ($notificationAreaAvailable) { $modes += @('tray','trayupdates') }
+        else { $modes += 'trayunavailable' }
     }
     foreach ($mode in $modes) {
         $data = if ($mode -in @('write','read')) { Join-Path $ChecksDirectory 'sessions' } else { Join-Path $ChecksDirectory $mode }
