@@ -44,6 +44,9 @@ foreach ($attempt in 1..3) {
     if ($attempt -lt 3) { Start-Sleep -Seconds 5 }
 }
 if ($env:GITHUB_ACTIONS -eq 'true') {
+    foreach ($policyKey in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer')) {
+        if (Test-Path $policyKey) { Get-ItemProperty -LiteralPath $policyKey | Format-List }
+    }
     # Hosted images can contain a stale Explorer notification host. Only reset this
     # disposable CI session, never a developer's or user's live desktop.
     $session = (Get-Process -Id $PID).SessionId
